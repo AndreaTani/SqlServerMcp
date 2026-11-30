@@ -21,6 +21,7 @@ indent_size = 2
 
 # C# files
 [*.cs]
+dotnet_diagnostic.CA1822.severity = suggestion
 
 #### Core EditorConfig Options ####
 

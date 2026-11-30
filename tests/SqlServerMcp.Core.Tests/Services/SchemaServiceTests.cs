@@ -1,6 +1,8 @@
 using Moq;
+
 using SqlServerMcp.Core.Abstractions;
 using SqlServerMcp.Core.Models;
+using SqlServerMcp.Core.Results;
 using SqlServerMcp.Core.Security;
 using SqlServerMcp.Core.Services;
 
@@ -108,5 +110,38 @@ public class SchemaServiceTests
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => service.ListTablesAsync(CancellationToken.None));
 
         Assert.Same(failureException, exception);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("1Table")]
+    [InlineData(".Product")]
+    [InlineData("SalesLT.Product; DROP TABLE x")]
+    public async Task DescribeTableAsync_InvalidName_ReturnsInvalidNameWithoutCallingRepository(string? input)
+    {
+        var repository = new Mock<ISchemaRepository>(MockBehavior.Strict);
+        var service = new SchemaService(repository.Object, new TableAllowList(["SalesLT.Product"]));
+
+        var result = await service.DescribeTableAsync(input, CancellationToken.None);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(TableLookupError.InvalidName, result.Error);
+        Assert.Null(result.Value);
+        repository.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task DescribeTableAsync_NotAllowedName_ReturnsNotAllowedWithoutCallingRepository()
+    {
+        var repository = new Mock<ISchemaRepository>(MockBehavior.Strict);
+        var service = new SchemaService(repository.Object, new TableAllowList(["SalesLT.Product"]));
+
+        var result = await service.DescribeTableAsync("SalesLT.Customer", CancellationToken.None);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(TableLookupError.NotAllowed, result.Error);
+        Assert.Null(result.Value);
+        repository.VerifyNoOtherCalls();
     }
 }

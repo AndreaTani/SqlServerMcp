@@ -1,5 +1,6 @@
 using SqlServerMcp.Core.Abstractions;
 using SqlServerMcp.Core.Models;
+using SqlServerMcp.Core.Results;
 using SqlServerMcp.Core.Security;
 
 namespace SqlServerMcp.Core.Services;
@@ -20,5 +21,25 @@ public sealed class SchemaService(ISchemaRepository repository, TableAllowList a
             .OrderBy(t => t.Schema, StringComparer.OrdinalIgnoreCase)
             .ThenBy(t => t.Name, StringComparer.OrdinalIgnoreCase)
             .ToList();
+    }
+
+    /// <summary>
+    /// Receives the raw table name from a request; 
+    /// returns <see cref="TableLookupError.InvalidName"/> if the format is invalid and <see cref="TableLookupError.NotAllowed"/> if the table is not on the allow-list; 
+    /// invalid or disallowed names never reach the repository; bad input produces an error, never an exception.
+    /// </summary>
+    public Task<Result<TableDetails, TableLookupError>> DescribeTableAsync(string? tableName, CancellationToken cancellationToken)
+    {
+        if (!TableName.TryParse(tableName, out var name))
+        {
+            return Task.FromResult(Result<TableDetails, TableLookupError>.Failure(TableLookupError.InvalidName));
+        }
+
+        if (!allowList.Tables.Contains(name))
+        {
+            return Task.FromResult(Result<TableDetails, TableLookupError>.Failure(TableLookupError.NotAllowed));
+        }
+
+        throw new NotImplementedException();
     }
 }

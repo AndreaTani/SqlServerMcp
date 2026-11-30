@@ -3,6 +3,7 @@ using Microsoft.Extensions.Options;
 using SqlServerMcp.Core.Abstractions;
 using SqlServerMcp.Core.Models;
 using SqlServerMcp.Core.Options;
+using SqlServerMcp.Core.Security;
 
 namespace SqlServerMcp.Infrastructure;
 
@@ -42,5 +43,11 @@ internal sealed class SqlSchemaRepository(ISqlConnectionFactory connectionFactor
 
         var rows = await connection.QueryAsync<TableInfo>(command).ConfigureAwait(false);
         return rows.AsList();
+    }
+
+    public Task<TableSchemaRows?> GetTableSchemaAsync(TableName table, CancellationToken cancellationToken)
+    {
+        // Implemented in section 3
+        throw new NotImplementedException();
     }
 }
