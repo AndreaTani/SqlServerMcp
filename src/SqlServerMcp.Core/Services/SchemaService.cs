@@ -8,7 +8,7 @@ namespace SqlServerMcp.Core.Services;
 /// <summary>
 /// Applies the allow-list to what the repository returns.
 /// The database permissions are the first line of defence; this is the second.
-/// If someone grants the login more than intended, the agent still sees only the allowed tables.
+/// If someone grants the login more than intended, the agent still sees only the allowed rows.
 /// </summary>
 public sealed class SchemaService(ISchemaRepository repository, TableAllowList allowList)
 {
@@ -26,18 +26,25 @@ public sealed class SchemaService(ISchemaRepository repository, TableAllowList a
     /// <summary>
     /// Receives the raw table name from a request; 
     /// returns <see cref="TableLookupError.InvalidName"/> if the format is invalid and <see cref="TableLookupError.NotAllowed"/> if the table is not on the allow-list; 
+    /// returns <see cref="TableLookupError.NotFound"/> if the table is allowed but not visible to the database (a configuration problem);
     /// invalid or disallowed names never reach the repository; bad input produces an error, never an exception.
     /// </summary>
-    public Task<Result<TableDetails, TableLookupError>> DescribeTableAsync(string? tableName, CancellationToken cancellationToken)
+    public async Task<Result<TableDetails, TableLookupError>> DescribeTableAsync(string? tableName, CancellationToken cancellationToken)
     {
         if (!TableName.TryParse(tableName, out var name))
         {
-            return Task.FromResult(Result<TableDetails, TableLookupError>.Failure(TableLookupError.InvalidName));
+            return Result<TableDetails, TableLookupError>.Failure(TableLookupError.InvalidName);
         }
 
         if (!allowList.Tables.Contains(name))
         {
-            return Task.FromResult(Result<TableDetails, TableLookupError>.Failure(TableLookupError.NotAllowed));
+            return Result<TableDetails, TableLookupError>.Failure(TableLookupError.NotAllowed);
+        }
+
+        var rows = await repository.GetTableSchemaAsync(name, cancellationToken).ConfigureAwait(false);
+        if (rows is null)
+        {
+            return Result<TableDetails, TableLookupError>.Failure(TableLookupError.NotFound);
         }
 
         throw new NotImplementedException();

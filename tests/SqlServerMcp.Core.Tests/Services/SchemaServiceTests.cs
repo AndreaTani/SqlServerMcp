@@ -144,4 +144,23 @@ public class SchemaServiceTests
         Assert.Null(result.Value);
         repository.VerifyNoOtherCalls();
     }
+
+    [Fact]
+    public async Task DescribeTableAsync_TableNotFound_ReturnsNotFound()
+    {
+        var repository = new Mock<ISchemaRepository>(MockBehavior.Strict);
+        repository
+            .Setup(r => r.GetTableSchemaAsync(TableName.Parse("SalesLT.Product"), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((TableSchemaRows?)null);
+
+        var service = new SchemaService(repository.Object, new TableAllowList(["SalesLT.Product"]));
+        
+        var result = await service.DescribeTableAsync("SalesLT.Product", CancellationToken.None);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(TableLookupError.NotFound, result.Error);
+        Assert.Null(result.Value);
+        repository.VerifyAll();
+    }
+
 }
