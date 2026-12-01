@@ -57,11 +57,16 @@ public sealed class SchemaService(ISchemaRepository repository, TableAllowList a
             ))
             .ToList();
 
+        var primaryKey = rows.PrimaryKeyColumns
+            .OrderBy(c => c.KeyOrdinal)
+            .Select(c => c.ColumnName)
+            .ToList();
+
         return Result<TableDetails, TableLookupError>.Success(new TableDetails(
             Schema: name.Schema,
             Name: name.Name,
             Description: rows.Description,
-            PrimaryKey: [],
+            PrimaryKey: primaryKey,
             ForeignKeys: [],
             Columns: columns
         ));

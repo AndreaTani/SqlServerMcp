@@ -115,4 +115,36 @@ public class SchemaServiceDescribeTableTests
         Assert.Equal(["ProductID", "Name", "ListPrice"], result.Value.Columns.Select(c => c.Name));
         _repository.VerifyAll();
     }
+
+    [Fact]
+    public async Task DescribeTableAsync_CompositePrimaryKey_ReturnsColumnsInKeyOrder()
+    {
+        var rows = new TableSchemaRows(
+            Description: null!,
+            Columns:
+            [
+                new ColumnRow(1, "SalesOrderID", "int", 4, 10, 0, false, null),
+                new ColumnRow(2, "LineNumber", "int", 4, 10, 0, false, null),
+            ],
+            PrimaryKeyColumns:
+            [
+                new PrimaryKeyColumnRow("SalesOrderID", 2),
+                new PrimaryKeyColumnRow("LineNumber", 1),
+            ],
+            ForeignKeyColumns: []);
+
+        _repository
+            .Setup(r => r.GetTableSchemaAsync(TableName.Parse("SalesLT.Order"), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(rows);
+
+        var service = new SchemaService(_repository.Object, new TableAllowList(["SalesLT.Order"]));
+
+        var result = await service.DescribeTableAsync("SalesLT.Order", CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal("SalesLT", result.Value.Schema);
+        Assert.Equal("Order", result.Value.Name);
+        Assert.Equal(["LineNumber", "SalesOrderID"], result.Value.PrimaryKey);
+        _repository.VerifyAll();
+    }
 }
