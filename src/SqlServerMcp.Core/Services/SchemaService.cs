@@ -18,8 +18,8 @@ public sealed class SchemaService(ISchemaRepository repository, TableAllowList a
 
         return tables
             .Where(t => allowList.IsAllowed(t.Schema, t.Name))
-            .OrderBy(t => t.Schema, StringComparer.OrdinalIgnoreCase)
-            .ThenBy(t => t.Name, StringComparer.OrdinalIgnoreCase)
+            .OrderBy(t => t.Schema, StringComparer.Ordinal)
+            .ThenBy(t => t.Name, StringComparer.Ordinal)
             .ToList();
     }
 
@@ -62,6 +62,8 @@ public sealed class SchemaService(ISchemaRepository repository, TableAllowList a
             .Select(c => c.ColumnName)
             .ToList();
 
+        var columnIds = rows.Columns.ToDictionary(c => c.Name, c => c.ColumnId, StringComparer.OrdinalIgnoreCase);
+
         var foreignKeys = rows.ForeignKeyColumns
             .GroupBy(fk => fk.ConstraintName)
             .Select(group =>
@@ -69,11 +71,13 @@ public sealed class SchemaService(ISchemaRepository repository, TableAllowList a
                 var pairs = group.OrderBy(c => c.ConstraintColumnId).ToList();
                 return new ForeignKeyInfo(
                     SourceColumns: pairs.Select(p => p.SourceColumn).ToList(),
-                    ReferencedTableSchema: pairs.First().ReferencedSchema,
-                    ReferencedTableName: pairs.First().ReferencedTable, 
+                    ReferencedTableSchema: pairs[0].ReferencedSchema,
+                    ReferencedTableName: pairs[0].ReferencedTable, 
                     ReferencedColumns: pairs.Select(p => p.ReferencedColumn).ToList()
                 );
-            }).ToList();
+            })
+            .OrderBy(fk => columnIds[fk.SourceColumns[0]])
+            .ToList();
 
         return Result<TableDetails, TableLookupError>.Success(new TableDetails(
             Schema: name.Schema,

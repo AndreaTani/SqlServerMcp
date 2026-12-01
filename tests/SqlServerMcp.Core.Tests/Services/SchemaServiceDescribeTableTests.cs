@@ -181,4 +181,41 @@ public class SchemaServiceDescribeTableTests
         Assert.Equal(["ID", "Version"], foreignKey.ReferencedColumns);
         _repository.VerifyAll();
     }
+
+    [Fact]
+    public async Task DescribeTableAsync_MultipleForeignKeys_OrdersByFirstSourceColumn()
+    {
+        // The foreign key rows arrive neither in column order nor in constraint name order
+        // (alphabetically BillTo, ShipTo, Customer: the opposite of the expected order),
+        // so the test fails both without ordering and with ordering by constraint name.
+        var rows = new TableSchemaRows(
+            Description: null,
+            Columns:
+            [
+                new ColumnRow(1, "CustomerID", "int", 4, 10, 0, false, null),
+                new ColumnRow(2, "ShipToAddressID", "int", 4, 10, 0, true, null),
+                new ColumnRow(3, "BillToAddressID", "int", 4, 10, 0, true, null),
+            ],
+            PrimaryKeyColumns: [],
+            ForeignKeyColumns:
+            [
+                new ForeignKeyColumnRow("FK_Header_Address_ShipTo", 1, "ShipToAddressID", "SalesLT", "Address", "AddressID"),
+                new ForeignKeyColumnRow("FK_Header_Customer", 1, "CustomerID", "SalesLT", "Customer", "CustomerID"),
+                new ForeignKeyColumnRow("FK_Header_Address_BillTo", 1, "BillToAddressID", "SalesLT", "Address", "AddressID"),
+            ]);
+
+        _repository
+            .Setup(r => r.GetTableSchemaAsync(TableName.Parse("SalesLT.Product"), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(rows);
+
+        var service = new SchemaService(_repository.Object, new TableAllowList(["SalesLT.Product", "SalesLT.Customer", "SalesLT.Address"]));
+
+        var result = await service.DescribeTableAsync("SalesLT.Product", CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(
+            ["CustomerID", "ShipToAddressID", "BillToAddressID"],
+            result.Value.ForeignKeys.Select(fk => fk.SourceColumns[0]));
+        _repository.VerifyAll();
+    }
 }
