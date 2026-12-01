@@ -47,6 +47,22 @@ public sealed class SchemaService(ISchemaRepository repository, TableAllowList a
             return Result<TableDetails, TableLookupError>.Failure(TableLookupError.NotFound);
         }
 
-        throw new NotImplementedException();
+        var columns = rows.Columns
+            .Select(c => new ColumnInfo(
+                Name: c.Name,
+                SqlType: c.TypeName,
+                IsNullable: c.IsNullable,
+                Description: c.Description
+            ))
+            .ToList();
+
+        return Result<TableDetails, TableLookupError>.Success(new TableDetails(
+            Schema: name.Schema,
+            Name: name.Name,
+            Description: rows.Description,
+            PrimaryKey: [],
+            ForeignKeys: [],
+            Columns: columns
+        ));
     }
 }

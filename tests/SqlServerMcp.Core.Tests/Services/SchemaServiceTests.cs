@@ -13,6 +13,8 @@ public class SchemaServiceTests
 {
     private readonly Mock<ISchemaRepository> _repository = new(MockBehavior.Strict);
 
+    #region ListTablesAsync
+
     [Fact]
     public async Task ListTablesAsync_FiltersOutTablesNotInAllowList()
     {
@@ -112,6 +114,10 @@ public class SchemaServiceTests
         Assert.Same(failureException, exception);
     }
 
+    #endregion
+
+    #region DescribeTableAsync
+
     [Theory]
     [InlineData(null)]
     [InlineData("")]
@@ -163,4 +169,33 @@ public class SchemaServiceTests
         repository.VerifyAll();
     }
 
+    [Fact]
+    public async Task DescribeTableAsync_TableWithOneColumn_ReturnsDetails()
+    {
+        var rows = new TableSchemaRows(
+            Description: "Products sold",
+            Columns: [new ColumnRow(1, "ProductID", "int", 4, 10, 0, false, "Primary key")],
+            PrimaryKeyColumns: [],
+            ForeignKeyColumns: []);
+
+        var repository = new Mock<ISchemaRepository>(MockBehavior.Strict);
+        repository
+            .Setup(r => r.GetTableSchemaAsync(TableName.Parse("SalesLT.Product"), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(rows);
+
+        var service = new SchemaService(repository.Object, new TableAllowList(["SalesLT.Product"]));
+
+        var result = await service.DescribeTableAsync("SalesLT.Product", CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal("SalesLT", result.Value.Schema);
+        Assert.Equal("Product", result.Value.Name);
+        Assert.Equal("Products sold", result.Value.Description);
+        Assert.Empty(result.Value.PrimaryKey);
+        Assert.Empty(result.Value.ForeignKeys);
+        Assert.Equal(new ColumnInfo("ProductID", "int", false, "Primary key"), Assert.Single(result.Value.Columns));
+        repository.VerifyAll();
+    }
+
+    #endregion
 }
