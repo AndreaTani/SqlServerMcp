@@ -48,6 +48,7 @@ public sealed class SchemaService(ISchemaRepository repository, TableAllowList a
         }
 
         var columns = rows.Columns
+            .OrderBy(c => c.ColumnId)
             .Select(c => new ColumnInfo(
                 Name: c.Name,
                 SqlType: c.TypeName,

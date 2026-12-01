@@ -87,4 +87,32 @@ public class SchemaServiceDescribeTableTests
         Assert.Equal(new ColumnInfo("ProductID", "int", false, "Primary key"), Assert.Single(result.Value.Columns));
         _repository.VerifyAll();
     }
+
+    [Fact]
+    public async Task DescribeTableAsync_ColumnsInAnyOrder_ReturnsColumnsByColumnId()
+    {
+        var rows = new TableSchemaRows(
+            Description: null!,
+            Columns: [
+                new ColumnRow(3, "ListPrice", "money", 8, 19, 4, false, null),
+                new ColumnRow(1, "ProductID", "int", 4, 10, 0, false, null),
+                new ColumnRow(2, "Name", "nvarchar", 100, 0, 0, false, null),
+            ],
+            PrimaryKeyColumns: [],
+            ForeignKeyColumns: []);
+
+        _repository
+            .Setup(r => r.GetTableSchemaAsync(TableName.Parse("SalesLT.Product"), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(rows);
+
+        var service = new SchemaService(_repository.Object, new TableAllowList(["SalesLT.Product"]));
+
+        var result = await service.DescribeTableAsync("SalesLT.Product", CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal("SalesLT", result.Value.Schema);
+        Assert.Equal("Product", result.Value.Name);
+        Assert.Equal(["ProductID", "Name", "ListPrice"], result.Value.Columns.Select(c => c.Name));
+        _repository.VerifyAll();
+    }
 }
