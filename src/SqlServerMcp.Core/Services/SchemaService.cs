@@ -62,7 +62,7 @@ public sealed class SchemaService(ISchemaRepository repository, TableAllowList a
             .Select(c => c.ColumnName)
             .ToList();
 
-        var columnIds = rows.Columns.ToDictionary(c => c.Name, c => c.ColumnId, StringComparer.OrdinalIgnoreCase);
+        var columnIds = rows.Columns.ToDictionary(c => c.Name, c => c.ColumnId, StringComparer.Ordinal);
 
         var foreignKeys = rows.ForeignKeyColumns
             .GroupBy(fk => fk.ConstraintName)
