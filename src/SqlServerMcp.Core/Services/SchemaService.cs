@@ -62,12 +62,25 @@ public sealed class SchemaService(ISchemaRepository repository, TableAllowList a
             .Select(c => c.ColumnName)
             .ToList();
 
+        var foreignKeys = rows.ForeignKeyColumns
+            .GroupBy(fk => fk.ConstraintName)
+            .Select(group =>
+            {
+                var pairs = group.OrderBy(c => c.ConstraintColumnId).ToList();
+                return new ForeignKeyInfo(
+                    SourceColumns: pairs.Select(p => p.SourceColumn).ToList(),
+                    ReferencedTableSchema: pairs.First().ReferencedSchema,
+                    ReferencedTableName: pairs.First().ReferencedTable, 
+                    ReferencedColumns: pairs.Select(p => p.ReferencedColumn).ToList()
+                );
+            }).ToList();
+
         return Result<TableDetails, TableLookupError>.Success(new TableDetails(
             Schema: name.Schema,
             Name: name.Name,
             Description: rows.Description,
             PrimaryKey: primaryKey,
-            ForeignKeys: [],
+            ForeignKeys: foreignKeys,
             Columns: columns
         ));
     }

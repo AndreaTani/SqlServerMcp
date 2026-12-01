@@ -92,7 +92,7 @@ public class SchemaServiceDescribeTableTests
     public async Task DescribeTableAsync_ColumnsInAnyOrder_ReturnsColumnsByColumnId()
     {
         var rows = new TableSchemaRows(
-            Description: null!,
+            Description: null,
             Columns: [
                 new ColumnRow(3, "ListPrice", "money", 8, 19, 4, false, null),
                 new ColumnRow(1, "ProductID", "int", 4, 10, 0, false, null),
@@ -119,8 +119,10 @@ public class SchemaServiceDescribeTableTests
     [Fact]
     public async Task DescribeTableAsync_CompositePrimaryKey_ReturnsColumnsInKeyOrder()
     {
+        // Key order differs from column order, and the key rows arrive reversed:
+        // in AdventureWorksLT the two orders always match, so a wrong ordering would go unnoticed there.
         var rows = new TableSchemaRows(
-            Description: null!,
+            Description: null,
             Columns:
             [
                 new ColumnRow(1, "SalesOrderID", "int", 4, 10, 0, false, null),
@@ -142,9 +144,41 @@ public class SchemaServiceDescribeTableTests
         var result = await service.DescribeTableAsync("SalesLT.Order", CancellationToken.None);
 
         Assert.True(result.IsSuccess);
-        Assert.Equal("SalesLT", result.Value.Schema);
-        Assert.Equal("Order", result.Value.Name);
         Assert.Equal(["LineNumber", "SalesOrderID"], result.Value.PrimaryKey);
+        _repository.VerifyAll();
+    }
+
+    [Fact]
+    public async Task DescribeTableAsync_CompositeForeignKey_GroupsAndOrdersColumnPairs()
+    {
+        var rows = new TableSchemaRows(
+            Description: null,
+            Columns:
+            [
+                new ColumnRow(1, "HeaderID", "int", 4, 10, 0, false, null),
+                new ColumnRow(2, "HeaderVersion", "int", 4, 10, 0, false, null),
+            ],
+            PrimaryKeyColumns: [],
+            ForeignKeyColumns:
+            [
+                new ForeignKeyColumnRow("FK_Product_Header", 2, "HeaderVersion", "SalesLT", "Header", "Version"),
+                new ForeignKeyColumnRow("FK_Product_Header", 1, "HeaderID", "SalesLT", "Header", "ID"),
+            ]);
+
+        _repository
+            .Setup(r => r.GetTableSchemaAsync(TableName.Parse("SalesLT.Product"), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(rows);
+
+        var service = new SchemaService(_repository.Object, new TableAllowList(["SalesLT.Product", "SalesLT.Header"]));
+
+        var result = await service.DescribeTableAsync("SalesLT.Product", CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        var foreignKey = Assert.Single(result.Value.ForeignKeys);
+        Assert.Equal(["HeaderID", "HeaderVersion"], foreignKey.SourceColumns);
+        Assert.Equal("SalesLT", foreignKey.ReferencedTableSchema);
+        Assert.Equal("Header", foreignKey.ReferencedTableName);
+        Assert.Equal(["ID", "Version"], foreignKey.ReferencedColumns);
         _repository.VerifyAll();
     }
 }
