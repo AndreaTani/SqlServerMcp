@@ -84,7 +84,7 @@ public class SchemaServiceDescribeTableTests
         Assert.Equal("Products sold", result.Value.Description);
         Assert.Empty(result.Value.PrimaryKey);
         Assert.Empty(result.Value.ForeignKeys);
-        Assert.Equal(new ColumnInfo("ProductID", "int", false, "Primary key"), Assert.Single(result.Value.Columns));
+        Assert.Equal(new ColumnInfo("ProductID", "INT", false, "Primary key"), Assert.Single(result.Value.Columns));
         _repository.VerifyAll();
     }
 

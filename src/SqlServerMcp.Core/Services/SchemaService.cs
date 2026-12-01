@@ -51,7 +51,7 @@ public sealed class SchemaService(ISchemaRepository repository, TableAllowList a
             .OrderBy(c => c.ColumnId)
             .Select(c => new ColumnInfo(
                 Name: c.Name,
-                SqlType: c.TypeName,
+                SqlType: SqlTypeFormatter.Format(c.TypeName, c.MaxLength, c.Precision, c.Scale),
                 IsNullable: c.IsNullable,
                 Description: c.Description
             ))
