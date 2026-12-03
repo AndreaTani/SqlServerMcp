@@ -280,4 +280,38 @@ public class SchemaServiceDescribeTableTests
             result.Value.ForeignKeys.Select(fk => fk.ReferencedTableName));
         _repository.VerifyAll();
     }
+
+    [Fact]
+    public async Task DescribeTableAsync_ForeignKeyToNotAllowedTable_OmitsForeignKeyButKeepsColumn()
+    {
+        // CustomerDetails is not on the allow-list, so for the agent it does not exist:
+        // its foreign key is omitted. NameOnTheOrder is still a column of an allowed table, so it stays.
+        var rows = new TableSchemaRows(
+            Description: null,
+            Columns:
+            [
+                new ColumnRow(1, "CustomerID", "int", 4, 10, 0, false, null),
+                new ColumnRow(2, "NameOnTheOrder", "nvarchar", 100, 0, 0, true, null),
+            ],
+            PrimaryKeyColumns: [],
+            ForeignKeyColumns:
+            [
+                new ForeignKeyColumnRow("FK_Header_Customer_Name", 1, "NameOnTheOrder", "SalesLT", "CustomerDetails", "CustomerName"),
+                new ForeignKeyColumnRow("FK_Header_Customer", 1, "CustomerID", "SalesLT", "Customer", "CustomerID"),
+            ]);
+
+        _repository
+            .Setup(r => r.GetTableSchemaAsync(TableName.Parse("SalesLT.Product"), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(rows);
+
+        var service = new SchemaService(_repository.Object, new TableAllowList(["SalesLT.Product", "SalesLT.Customer"]));
+
+        var result = await service.DescribeTableAsync("SalesLT.Product", CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        var foreignKey = Assert.Single(result.Value.ForeignKeys);
+        Assert.Equal("Customer", foreignKey.ReferencedTableName);
+        Assert.Contains(result.Value.Columns, c => c.Name == "NameOnTheOrder");
+        _repository.VerifyAll();
+    }
 }
