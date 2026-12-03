@@ -244,4 +244,40 @@ public class SchemaServiceDescribeTableTests
         Assert.Equal("Product", result.Value.Name, StringComparer.Ordinal);
         _repository.VerifyAll();
     }
+
+    [Fact]
+    public async Task DescribeTableAsync_ForeignKeysWithSameFirstColumn_OrdersByConstraintName()
+    {
+        // Both foreign keys start from CustomerID, so ordering by first source column is a tie.
+        // The rows arrive in reverse constraint name order: OrderBy is stable,
+        // so without a tie-break on the constraint name the input order would survive.
+        var rows = new TableSchemaRows(
+            Description: null,
+            Columns:
+            [
+                new ColumnRow(1, "CustomerID", "int", 4, 10, 0, false, null),
+                new ColumnRow(2, "NameOnTheOrder", "nvarchar", 100, 0, 0, true, null),
+            ],
+            PrimaryKeyColumns: [],
+            ForeignKeyColumns:
+            [
+                new ForeignKeyColumnRow("FK_Header_Customer_Name", 2, "NameOnTheOrder", "SalesLT", "CustomerDetails", "CustomerName"),
+                new ForeignKeyColumnRow("FK_Header_Customer_Name", 1, "CustomerID", "SalesLT", "CustomerDetails", "CustomerID"),
+                new ForeignKeyColumnRow("FK_Header_Customer", 1, "CustomerID", "SalesLT", "Customer", "CustomerID"),
+            ]);
+
+        _repository
+            .Setup(r => r.GetTableSchemaAsync(TableName.Parse("SalesLT.Product"), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(rows);
+
+        var service = new SchemaService(_repository.Object, new TableAllowList(["SalesLT.Product", "SalesLT.Customer", "SalesLT.CustomerDetails"]));
+
+        var result = await service.DescribeTableAsync("SalesLT.Product", CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(
+            ["Customer", "CustomerDetails"],
+            result.Value.ForeignKeys.Select(fk => fk.ReferencedTableName));
+        _repository.VerifyAll();
+    }
 }

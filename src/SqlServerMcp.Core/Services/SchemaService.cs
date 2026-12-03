@@ -66,17 +66,17 @@ public sealed class SchemaService(ISchemaRepository repository, TableAllowList a
 
         var foreignKeys = rows.ForeignKeyColumns
             .GroupBy(fk => fk.ConstraintName)
-            .Select(group =>
-            {
-                var pairs = group.OrderBy(c => c.ConstraintColumnId).ToList();
-                return new ForeignKeyInfo(
-                    SourceColumns: pairs.Select(p => p.SourceColumn).ToList(),
-                    ReferencedTableSchema: pairs[0].ReferencedSchema,
-                    ReferencedTableName: pairs[0].ReferencedTable, 
-                    ReferencedColumns: pairs.Select(p => p.ReferencedColumn).ToList()
-                );
-            })
-            .OrderBy(fk => columnIds[fk.SourceColumns[0]])
+            .Select(group => (
+                Name: group.Key,
+                Pairs: group.OrderBy(c => c.ConstraintColumnId).ToList()))
+            .OrderBy(fk => columnIds[fk.Pairs[0].SourceColumn])
+            .ThenBy(fk => fk.Name, StringComparer.Ordinal)
+            .Select(fk => new ForeignKeyInfo(
+                SourceColumns: fk.Pairs.Select(p => p.SourceColumn).ToList(),
+                ReferencedTableSchema: fk.Pairs[0].ReferencedSchema,
+                ReferencedTableName: fk.Pairs[0].ReferencedTable,
+                ReferencedColumns: fk.Pairs.Select(p => p.ReferencedColumn).ToList()
+            ))
             .ToList();
 
         return Result<TableDetails, TableLookupError>.Success(new TableDetails(
