@@ -151,6 +151,8 @@ public class SchemaServiceDescribeTableTests
     [Fact]
     public async Task DescribeTableAsync_CompositeForeignKey_GroupsAndOrdersColumnPairs()
     {
+        // The two rows of the composite key arrive in reverse ConstraintColumnId order,
+        // so the test fails if the column pairs keep the order the rows arrive in.
         var rows = new TableSchemaRows(
             Description: null,
             Columns:

@@ -2,7 +2,6 @@ using Moq;
 
 using SqlServerMcp.Core.Abstractions;
 using SqlServerMcp.Core.Models;
-using SqlServerMcp.Core.Results;
 using SqlServerMcp.Core.Security;
 using SqlServerMcp.Core.Services;
 
