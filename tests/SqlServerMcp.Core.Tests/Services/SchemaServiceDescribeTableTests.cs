@@ -218,4 +218,30 @@ public class SchemaServiceDescribeTableTests
             result.Value.ForeignKeys.Select(fk => fk.SourceColumns[0]));
         _repository.VerifyAll();
     }
+
+    [Fact]
+    public async Task DescribeTableAsync_NameWithDifferentCase_UsesNameFromAllowList()
+    {
+        var rows = new TableSchemaRows(
+            Description: null,
+            Columns: [new ColumnRow(1, "ProductID", "int", 4, 10, 0, false, null)],
+            PrimaryKeyColumns: [],
+            ForeignKeyColumns: []);
+
+        // The request uses a different case from the allow-list. The setup expects the configured
+        // spelling: the strict mock throws if the service passes the requested name to the repository,
+        // which would fail on a case-sensitive collation.
+        _repository
+            .Setup(r => r.GetTableSchemaAsync(TableName.Parse("SalesLT.Product"), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(rows);
+
+        var service = new SchemaService(_repository.Object, new TableAllowList(["SalesLT.Product"]));
+
+        var result = await service.DescribeTableAsync("saleslt.product", CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal("SalesLT", result.Value.Schema, StringComparer.Ordinal);
+        Assert.Equal("Product", result.Value.Name, StringComparer.Ordinal);
+        _repository.VerifyAll();
+    }
 }

@@ -31,17 +31,17 @@ public sealed class SchemaService(ISchemaRepository repository, TableAllowList a
     /// </summary>
     public async Task<Result<TableDetails, TableLookupError>> DescribeTableAsync(string? tableName, CancellationToken cancellationToken)
     {
-        if (!TableName.TryParse(tableName, out var name))
+        if (!TableName.TryParse(tableName, out var requested))
         {
             return Result<TableDetails, TableLookupError>.Failure(TableLookupError.InvalidName);
         }
 
-        if (!allowList.Tables.Contains(name))
+        if (!allowList.TryGetAllowed(requested, out var table))
         {
             return Result<TableDetails, TableLookupError>.Failure(TableLookupError.NotAllowed);
         }
 
-        var rows = await repository.GetTableSchemaAsync(name, cancellationToken).ConfigureAwait(false);
+        var rows = await repository.GetTableSchemaAsync(table, cancellationToken).ConfigureAwait(false);
         if (rows is null)
         {
             return Result<TableDetails, TableLookupError>.Failure(TableLookupError.NotFound);
@@ -80,8 +80,8 @@ public sealed class SchemaService(ISchemaRepository repository, TableAllowList a
             .ToList();
 
         return Result<TableDetails, TableLookupError>.Success(new TableDetails(
-            Schema: name.Schema,
-            Name: name.Name,
+            Schema: table.Schema,
+            Name: table.Name,
             Description: rows.Description,
             PrimaryKey: primaryKey,
             ForeignKeys: foreignKeys,
