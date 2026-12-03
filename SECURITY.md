@@ -21,7 +21,7 @@ Each layer assumes the one before it could fail.
 | # | Layer | Where | Status |
 |---|---|---|---|
 | 1 | **Database permissions.** A dedicated user with `SELECT` granted table by table, explicit `DENY` on writes, `EXECUTE` and sensitive tables. On Azure, the Container App's managed identity: no password exists. | [`db/create-readonly-user.sql`](db/create-readonly-user.sql) | ✅ local, 🔜 Azure |
-| 2 | **Table allow-list.** Tables not listed in `SqlMcp:AllowedTables` do not exist for the agent, even if the database user could read them. | `TableAllowList`, `SchemaService` | ✅ |
+| 2 | **Table allow-list.** Tables not listed in `SqlMcp:AllowedTables` do not exist for the agent, even if the database user could read them: `list_tables` filters them out and `describe_table` omits foreign keys that point to them. Names are matched ignoring case, and the spelling from the allow-list is the one sent to the database. | `TableAllowList`, `SchemaService` | ✅ (`describe_table`: rules in Core, tool 🔜) |
 | 3 | **Validated identifiers.** Names must match `^[A-Za-z_][A-Za-z0-9_]*$` (max 128 characters), so a validated name cannot carry SQL syntax. Quoted with `[ ]` and `]` escaped anyway. | `TableName` | ✅ tables, 🔜 columns |
 | 4 | **No free SQL.** The agent never sends SQL. `query_table` takes a structured request (table, columns, filters, top) and the server builds the statement. Values are always SQL parameters. | `QueryBuilder` | 🔜 |
 | 5 | **Limits.** Row cap (`SqlMcp:MaxRows`), command timeout (`SqlMcp:CommandTimeoutSeconds`), `ApplicationIntent=ReadOnly`. | `SqlMcpOptions`, `SqlConnectionFactory` | ✅ timeout and intent, 🔜 row cap in `query_table` |

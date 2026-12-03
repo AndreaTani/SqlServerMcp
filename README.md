@@ -1,9 +1,9 @@
 # SqlServerMcp
 
 An MCP (Model Context Protocol) server in C# that gives AI agents **safe, read-only access to SQL Server**.
-Built on .NET 10, ASP.NET Core and the official MCP C# SDK, with CI/CD on Azure Pipelines and deployment to Azure Container Apps and Azure SQL.
+Built on .NET 10, ASP.NET Core and the official MCP C# SDK; CI/CD on Azure Pipelines and deployment to Azure Container Apps and Azure SQL are planned.
 
-> Status: work in progress. `list_tables` works; `describe_table` and `query_table` are next.
+> Status: work in progress (version 0.x). `list_tables` works end to end. `describe_table` is in progress: its rules are implemented and unit-tested in Core, data access and the MCP tool are next. `query_table` is planned.
 
 ## Why
 
@@ -11,7 +11,7 @@ Agents are useful on business data, but a model that writes arbitrary SQL agains
 This server lets an agent explore and query data **only through a small set of tools, only on approved tables, and only for reading**.
 
 ## Architecture
-Target architecture. Currently runs locally with Docker; Azure deployment is planned.
+Target architecture. Today the server runs locally with Docker Compose (SQL Server and the MCP server); the Azure deployment and the Azure DevOps pipeline are planned.
 ```mermaid
 flowchart LR
     Agent["AI agent<br/>(Claude, VS Code Copilot, ...)"] -- "MCP over HTTPS<br/>X-API-Key" --> ACA
@@ -41,7 +41,7 @@ flowchart LR
 | Tool | Status | What it does |
 |---|---|---|
 | `list_tables` | ✅ | Lists the tables the agent may use, with their `MS_Description`. |
-| `describe_table` | 🔜 | Columns, types, nullability, primary and foreign keys of an allowed table. |
+| `describe_table` | 🚧 | Columns in definition order with their SQL type (for example `NVARCHAR(50)`), nullability and description; the primary key in key order; outgoing foreign keys to allowed tables. Rules done in Core; data access and tool next. |
 | `query_table` | 🔜 | Structured filters (column, operator, value) turned into a parameterized `SELECT TOP (n)`. The agent never sends raw SQL. |
 
 ## Security model
@@ -49,11 +49,13 @@ flowchart LR
 Defense in depth: each layer assumes the one before it could fail.
 
 1. **Database permissions.** A dedicated user with `SELECT` granted table by table, explicit `DENY` on writes, `EXECUTE` and sensitive tables (`SalesLT.Customer` holds password hashes). On Azure it is the Container App's managed identity, so there is no password to leak. See [`db/create-readonly-user.sql`](db/create-readonly-user.sql).
-2. **Table allow-list.** Configured in `SqlMcp:AllowedTables`. Anything not listed is invisible to the agent, even if the database user could read it.
-3. **Validated identifiers.** Table and column names from the agent must match `^[A-Za-z_][A-Za-z0-9_]*$` and exist in the allow-list or in the table's metadata before they reach SQL.
+2. **Table allow-list.** Configured in `SqlMcp:AllowedTables` and matched ignoring case. Anything not listed is invisible to the agent, even if the database user could read it: `list_tables` filters it out, and `describe_table` omits foreign keys that point to it.
+3. **Validated identifiers.** Table names from the agent (`Schema.Table`) must match `^[A-Za-z_][A-Za-z0-9_]*$` and be on the allow-list before they reach the database; the name sent to SQL Server is the one written in the allow-list. Column names will get the same treatment, checked against the table's metadata, in `query_table` (planned).
 4. **Parameters, never concatenation.** Values are always sent as SQL parameters.
-5. **Limits.** Row cap (`MaxRows`), command timeout (`CommandTimeoutSeconds`), `ApplicationIntent=ReadOnly`.
+5. **Limits.** Command timeout (`CommandTimeoutSeconds`) and `ApplicationIntent=ReadOnly` today; the row cap (`MaxRows`) will apply to `query_table`.
 6. **Authentication.** The `/mcp` endpoint requires an `X-API-Key` header, compared in constant time. The server will not start outside Development without a key.
+
+The status of each layer, the rules the code follows and the security log events are described in [SECURITY.md](SECURITY.md).
 
 Out of scope for the MVP, planned: Microsoft Entra ID (OAuth) as the MCP authorization spec recommends, audit log of every tool call, and handling of prompt-injection content stored in the data itself.
 
@@ -101,12 +103,16 @@ In VS Code (`.vscode/mcp.json`):
 ## Tests
 
 ```bash
-dotnet test
+dotnet test                                 # all tests
+dotnet test --filter Category=Unit          # Core rules in isolation, no database
+dotnet test --filter Category=Integration   # HTTP pipeline in memory (WebApplicationFactory)
 ```
+
+No test needs a running SQL Server.
 
 ## CI/CD
 
-[`azure-pipelines.yml`](azure-pipelines.yml): build and test on every push and pull request; on `main`, build the Docker image, push it to Azure Container Registry and deploy it to Azure Container Apps.
+Planned. [`azure-pipelines.yml`](azure-pipelines.yml) is written: build and test on every push and pull request; on `main`, build the Docker image, push it to Azure Container Registry and deploy it to Azure Container Apps. The Azure DevOps project and its service connections are not set up yet, so the pipeline does not run today.
 
 ## License
 
