@@ -7,7 +7,7 @@ namespace SqlServerMcp.Core.Security;
 /// </summary>
 public sealed class TableAllowList
 {
-    private readonly HashSet<string> _keys;
+    private readonly Dictionary<string, TableName> _tablesByKey;
 
     public TableAllowList(IEnumerable<string> tableNames)
     {
@@ -19,15 +19,23 @@ public sealed class TableAllowList
             .OrderBy(t => t.ToString(), StringComparer.OrdinalIgnoreCase)
             .ToList();
 
-        _keys = new HashSet<string>(Tables.Select(Key), StringComparer.OrdinalIgnoreCase);
+        _tablesByKey = Tables.ToDictionary(Key, StringComparer.OrdinalIgnoreCase);
     }
 
     public IReadOnlyList<TableName> Tables { get; }
 
-    public bool IsAllowed(TableName table) => _keys.Contains(Key(table));
+    public bool IsAllowed(TableName table) => TryGetAllowed(table, out _);
 
     public bool IsAllowed(string schema, string name) =>
         TableName.TryParse($"{schema}.{name}", out var table) && IsAllowed(table);
+
+    /// <summary>
+    /// Looks up a table ignoring case and returns it as written in the allow-list.
+    /// Callers should pass <paramref name="allowed"/> on to the database, not the requested name:
+    /// on a case-sensitive collation only the configured spelling is guaranteed to match.
+    /// </summary>
+    public bool TryGetAllowed(TableName table, out TableName allowed) =>
+        _tablesByKey.TryGetValue(Key(table), out allowed);
 
     private static string Key(TableName table) => table.ToString();
 }

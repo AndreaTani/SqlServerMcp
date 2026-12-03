@@ -58,4 +58,16 @@ public class TableAllowListTests
 
         Assert.Equal("tableNames", exception.ParamName);
     }
+
+    [Fact]
+    public void TryGetAllowed_ListedTableWithDifferentCase_ReturnsNameFromAllowList()
+    {
+        var allowList = new TableAllowList(["SalesLT.Product"]);
+
+        var success = allowList.TryGetAllowed(TableName.Parse("saleslt.PRODUCT"), out var tableName);
+
+        Assert.True(success);
+        Assert.Equal("SalesLT", tableName.Schema, StringComparer.Ordinal);
+        Assert.Equal("Product", tableName.Name, StringComparer.Ordinal);
+    }
 }
