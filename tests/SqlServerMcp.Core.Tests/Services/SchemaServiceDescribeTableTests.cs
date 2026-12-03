@@ -316,4 +316,20 @@ public class SchemaServiceDescribeTableTests
         Assert.Contains(result.Value.Columns, c => c.Name == "NameOnTheOrder");
         _repository.VerifyAll();
     }
+
+    [Fact]
+    public async Task DescribeTableAsync_PassesCancellationTokenToRepository()
+    {
+        using var cts = new CancellationTokenSource();
+
+        _repository
+            .Setup(r => r.GetTableSchemaAsync(TableName.Parse("SalesLT.Product"), cts.Token))
+            .ReturnsAsync((TableSchemaRows?)null);
+
+        var service = new SchemaService(_repository.Object, new TableAllowList(["SalesLT.Product"]));
+
+        await service.DescribeTableAsync("SalesLT.Product", cts.Token);
+
+        _repository.VerifyAll();
+    }
 }
