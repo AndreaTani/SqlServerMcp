@@ -5,8 +5,8 @@
 /// </summary>
 /// <param name="ColumnId">1-based position of the column in the table definition, used to order the columns.</param>
 /// <param name="Name">Name of the column.</param>
-/// <param name="TypeName">Name of the underlying system type (aliases such as dbo.Name are resolved, e.g. nvarchar).</param>
-/// <param name="MaxLength">In bytes, as in sys.columns: 100 for nvarchar(50), -1 for (MAX).</param>
+/// <param name="TypeName">Name of the underlying system type (aliases such as dbo.Name are resolved, lower case as stored in sys.types, e.g. nvarchar).</param>
+/// <param name="MaxLength">In bytes, as in sys.columns: 100 for NVARCHAR(50), -1 for (MAX).</param>
 /// <param name="Precision">Only for numeric types.</param>
 /// <param name="Scale">Only for numeric types.</param>
 /// <param name="IsNullable">Indicates if the column allows NULL values.</param>
