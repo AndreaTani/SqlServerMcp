@@ -18,7 +18,7 @@ internal sealed class SqlSchemaRepository(ISqlConnectionFactory connectionFactor
     private const string ListTablesSql = """
         SELECT  s.name                      AS [Schema],
                 t.name                      AS [Name],
-                CAST(ep.value AS nvarchar(4000)) AS [Description]
+                CAST(ep.value AS NVARCHAR(4000)) AS [Description]
         FROM    sys.tables  AS t
         JOIN    sys.schemas AS s ON s.schema_id = t.schema_id
         LEFT JOIN sys.extended_properties AS ep
