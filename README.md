@@ -3,7 +3,7 @@
 An MCP (Model Context Protocol) server in C# that gives AI agents **safe, read-only access to SQL Server**.
 Built on .NET 10, ASP.NET Core and the official MCP C# SDK; CI/CD on Azure Pipelines and deployment to Azure Container Apps and Azure SQL are planned.
 
-> Status: work in progress (version 0.x). `list_tables` works end to end. `describe_table` is in progress: its rules are implemented and unit-tested in Core, data access and the MCP tool are next. `query_table` is planned.
+> Status: work in progress (version 0.x). `list_tables` works end to end. `describe_table` is in progress: its rules (Core) and its data access (Infrastructure) are implemented and tested, the MCP tool is next. `query_table` is planned.
 
 ## Why
 
@@ -34,21 +34,21 @@ flowchart LR
 | `SqlServerMcp.Core` | Security rules (table names, allow-list, limits) and services. No database dependency, fully unit-tested. |
 | `SqlServerMcp.Infrastructure` | SQL Server access with Microsoft.Data.SqlClient and Dapper. Static, parameterized SQL only. |
 | `SqlServerMcp.Server` | ASP.NET Core host: MCP tools over Streamable HTTP, API key, health check. |
-| `tests/*` | xUnit + Moq. Core rules in isolation; the HTTP pipeline in memory with WebApplicationFactory. |
+| `tests/*` | xUnit + Moq. Core rules in isolation; the HTTP pipeline in memory with WebApplicationFactory; the Infrastructure queries against a real SQL Server, as the read-only user. |
 
 ## Tools
 
 | Tool | Status | What it does |
 |---|---|---|
 | `list_tables` | ✅ | Lists the tables the agent may use, with their `MS_Description`. |
-| `describe_table` | 🚧 | Columns in definition order with their SQL type (for example `NVARCHAR(50)`), nullability and description; the primary key in key order; outgoing foreign keys to allowed tables. Rules done in Core; data access and tool next. |
+| `describe_table` | 🚧 | Columns in definition order with their SQL type (for example `NVARCHAR(50)`; `UNKNOWN` if the database user cannot see the type), nullability and description; the primary key in key order; outgoing foreign keys to allowed tables. Rules and data access done; MCP tool next. |
 | `query_table` | 🔜 | Structured filters (column, operator, value) turned into a parameterized `SELECT TOP (n)`. The agent never sends raw SQL. |
 
 ## Security model
 
 Defense in depth: each layer assumes the one before it could fail.
 
-1. **Database permissions.** A dedicated user with `SELECT` granted table by table, explicit `DENY` on writes, `EXECUTE` and sensitive tables (`SalesLT.Customer` holds password hashes). On Azure it is the Container App's managed identity, so there is no password to leak. See [`db/create-readonly-user.sql`](db/create-readonly-user.sql).
+1. **Database permissions.** A dedicated user with `SELECT` granted table by table, explicit `DENY` on writes, `EXECUTE` and sensitive tables (`SalesLT.Customer` holds password hashes). On Azure it is the Container App's managed identity, so there is no password to leak. SQL Server's metadata visibility adds a second effect: tables and user-defined types the user has no permission on do not appear in the catalog views, so `describe_table` treats such a table as not found and drops foreign keys that point to it. See [`db/create-readonly-user.sql`](db/create-readonly-user.sql).
 2. **Table allow-list.** Configured in `SqlMcp:AllowedTables` and matched ignoring case. Anything not listed is invisible to the agent, even if the database user could read it: `list_tables` filters it out, and `describe_table` omits foreign keys that point to it.
 3. **Validated identifiers.** Table names from the agent (`Schema.Table`) must match `^[A-Za-z_][A-Za-z0-9_]*$` and be on the allow-list before they reach the database; the name sent to SQL Server is the one written in the allow-list. Column names will get the same treatment, checked against the table's metadata, in `query_table` (planned).
 4. **Parameters, never concatenation.** Values are always sent as SQL parameters.
@@ -105,10 +105,15 @@ In VS Code (`.vscode/mcp.json`):
 ```bash
 dotnet test                                 # all tests
 dotnet test --filter Category=Unit          # Core rules in isolation, no database
-dotnet test --filter Category=Integration   # HTTP pipeline in memory (WebApplicationFactory)
+dotnet test --filter Category=Integration   # HTTP pipeline in memory (WebApplicationFactory), database mocked
+dotnet test --filter Category=Database      # Infrastructure queries against a real SQL Server
 ```
 
-No test needs a running SQL Server.
+`Unit` and `Integration` tests need no database. `Database` tests run against AdventureWorksLT as the read-only user (`mcp_reader`, see [`db/create-readonly-user.sql`](db/create-readonly-user.sql)), so they see exactly what the server sees. Set the connection string in an environment variable; when it is not set, these tests are reported as skipped:
+
+```bash
+export SQLSERVERMCP_TEST_CONNECTION_STRING="Server=localhost,1433;Database=AdventureWorksLT;User ID=mcp_reader;Password=<password>;TrustServerCertificate=True"
+```
 
 ## CI/CD
 
