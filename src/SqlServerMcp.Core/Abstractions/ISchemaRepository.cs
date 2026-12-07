@@ -17,7 +17,7 @@ public interface ISchemaRepository
     /// Returns the metadata rows of a table, in no particular order: Core sorts and groups them.
     /// </summary>
     /// <param name="table">An already validated table name. The allow-list check is done by Core before calling.</param>
-    /// <param name="cancellationToken"></param>
+    /// <param name="cancellationToken">Cancels the query.</param>
     /// <returns>
     /// The rows, or <see langword="null"/> if the table does not exist or is not visible to the database login.
     /// A table with no primary key or foreign keys returns empty lists, not <see langword="null"/>.

@@ -125,9 +125,27 @@ internal sealed class SqlSchemaRepository(ISqlConnectionFactory connectionFactor
         return rows.AsList();
     }
 
-    public Task<TableSchemaRows?> GetTableSchemaAsync(TableName table, CancellationToken cancellationToken)
+    /// <inheritdoc />
+    public async Task<TableSchemaRows?> GetTableSchemaAsync(TableName table, CancellationToken cancellationToken)
     {
-        // Implemented in section 3
-        throw new NotImplementedException();
+        await using var connection = connectionFactory.Create();
+
+        var command = new CommandDefinition(
+            GetTableSchemaSql,
+            // Property names become @Schema and @Name in GetTableSchemaSql.
+            new { table.Schema, table.Name },
+            commandTimeout: options.Value.CommandTimeoutSeconds,
+            cancellationToken: cancellationToken);
+
+        await using var results = await connection.QueryMultipleAsync(command).ConfigureAwait(false);
+
+        // Read every result set in the batch order (see GetTableSchemaSql), then decide.
+        var description = await results.ReadSingleOrDefaultAsync<string?>().ConfigureAwait(false);
+        var columns = (await results.ReadAsync<ColumnRow>().ConfigureAwait(false)).AsList();
+        var primaryKeyColumns = (await results.ReadAsync<PrimaryKeyColumnRow>().ConfigureAwait(false)).AsList();
+        var foreignKeyColumns = (await results.ReadAsync<ForeignKeyColumnRow>().ConfigureAwait(false)).AsList();
+
+        // A table always has at least one column: none means @ObjectId was NULL, so the table does not exist or the login cannot see it.
+        return columns.Count == 0 ? null : new TableSchemaRows(description, columns, primaryKeyColumns, foreignKeyColumns);
     }
 }
