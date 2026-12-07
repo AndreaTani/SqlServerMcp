@@ -13,4 +13,9 @@
     <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- SqlSchemaRepository and SqlConnectionFactory are internal: the database tests build them directly. -->
+    <InternalsVisibleTo Include="SqlServerMcp.Infrastructure.Tests" />
+  </ItemGroup>
+  
 </Project>
