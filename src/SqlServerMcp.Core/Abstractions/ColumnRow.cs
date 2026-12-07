@@ -5,7 +5,7 @@
 /// </summary>
 /// <param name="ColumnId">1-based position of the column in the table definition, used to order the columns.</param>
 /// <param name="Name">Name of the column.</param>
-/// <param name="TypeName">Name of the underlying system type (aliases such as dbo.Name are resolved, lower case as stored in sys.types, e.g. nvarchar).</param>
+/// <param name="TypeName">Name of the underlying system type (aliases such as dbo.Name are resolved), lower case as stored in sys.types, e.g. nvarchar. Null when the database login cannot see the type, e.g. a user-defined CLR type it has no permissions on.</param>
 /// <param name="MaxLength">In bytes, as in sys.columns: 100 for NVARCHAR(50), -1 for (MAX).</param>
 /// <param name="Precision">Only for numeric types.</param>
 /// <param name="Scale">Only for numeric types.</param>
@@ -14,7 +14,7 @@
 public sealed record ColumnRow(
     int ColumnId, 
     string Name, 
-    string TypeName, 
+    string? TypeName, 
     short MaxLength, 
     byte Precision, 
     byte Scale, 

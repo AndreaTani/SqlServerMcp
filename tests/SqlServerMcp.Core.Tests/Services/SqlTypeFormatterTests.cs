@@ -30,7 +30,9 @@ public class SqlTypeFormatterTests
     [InlineData("geography", -1, 0, 0, "GEOGRAPHY")]
     [InlineData("sql_variant", 8016, 0, 0, "SQL_VARIANT")]
     [InlineData("timestamp", 8, 0, 0, "ROWVERSION")]
-    public void Format_ReturnsSqlServerTypeString(string typeName, short maxLength, byte precision, byte scale, string expected)
+    // null: a type the database login cannot see, e.g. a user-defined CLR type without permissions (see GetTableSchemaSql)
+    [InlineData(null, 0, 0, 0, "UNKNOWN")]
+    public void Format_ReturnsSqlServerTypeString(string? typeName, short maxLength, byte precision, byte scale, string expected)
     {
         Assert.Equal(expected, SqlTypeFormatter.Format(typeName, maxLength, precision, scale));
     }
