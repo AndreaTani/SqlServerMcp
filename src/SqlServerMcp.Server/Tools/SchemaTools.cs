@@ -1,5 +1,10 @@
 using System.ComponentModel;
+using System.Text.Json;
+
+using ModelContextProtocol;
+using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
+
 using SqlServerMcp.Core.Models;
 using SqlServerMcp.Core.Services;
 
@@ -20,7 +25,33 @@ public sealed class SchemaTools(SchemaService schemaService)
     public Task<IReadOnlyList<TableInfo>> ListTablesAsync(CancellationToken cancellationToken) =>
         schemaService.ListTablesAsync(cancellationToken);
 
+    [McpServerTool(Name = ToolNames.DescribeTable, ReadOnly = true, Idempotent = true, Destructive = false, OpenWorld = false)]
+    [Description(
+        "Describes an allowed table: its columns in definition order (name, SQL Server type, nullability, optional description), " +
+        "the primary key columns in key order, and the foreign keys from this table to other allowed tables. " +
+        "Call it before querying a table, to learn its columns and how it relates to other tables. " +
+        "ROWVERSION is a binary row version counter (formerly called TIMESTAMP), not a date. " +
+        "UNKNOWN means the column's type is not visible to the server's database login.")]
+    public async Task<CallToolResult> DescribeTableAsync(
+        [Description("The table to describe, as 'Schema.Table' (e.g. 'SalesLT.Product'), as returned by list_tables.")] string tableName,
+        CancellationToken cancellationToken)
+    {
+        var result = await schemaService.DescribeTableAsync(tableName, cancellationToken);
+
+        if (result.IsFailure)
+        {
+            // Temporary: section 4, block 2 replaces this with an error result (IsError = true),
+            // a fixed message per error and a [LoggerMessage] log. Never throw for bad input.
+            throw new NotImplementedException("Error results for describe_table are not implemented yet.");
+        }
+
+        // Same serializer options the SDK uses for list_tables: camelCase names, null properties omitted.
+        return new CallToolResult
+        {
+            Content = [new TextContentBlock { Text = JsonSerializer.Serialize(result.Value, McpJsonUtilities.DefaultOptions) }],
+        };
+    }
+
     // Next tools (see backlog):
-    //   describe_table: columns, types, nullability, primary and foreign keys
-    //   query_table:    structured filters turned into a parameterized SELECT TOP (n)
+    //   query_table: structured filters turned into a parameterized SELECT TOP (n)
 }

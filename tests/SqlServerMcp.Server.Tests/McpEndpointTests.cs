@@ -9,6 +9,7 @@ using Moq;
 
 using SqlServerMcp.Core.Abstractions;
 using SqlServerMcp.Core.Models;
+using SqlServerMcp.Core.Security;
 using SqlServerMcp.Server.Tests.Support;
 using SqlServerMcp.Server.Tools;
 
@@ -16,7 +17,7 @@ namespace SqlServerMcp.Server.Tests;
 
 /// <summary>
 /// Hosts the real ASP.NET Core pipeline in memory, with the database replaced by a mock.
-/// Verifies the HTTP-level security: health is public, /mcp requires the API key.
+/// Verifies the HTTP-level security (health is public, /mcp requires the API key) and calls the tools end to end.
 /// </summary>
 [Trait(TestTraits.Category, TestCategories.Integration)]
 public sealed class McpEndpointTests : IClassFixture<McpEndpointTests.Factory>
@@ -81,6 +82,21 @@ public sealed class McpEndpointTests : IClassFixture<McpEndpointTests.Factory>
         Assert.DoesNotContain("Customer", body, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task Mcp_CallDescribeTable_ReturnsTableDetails()
+    {
+        using var client = _factory.CreateMcpClient(TestApiKey);
+
+        var response = await client.PostAsync(new Uri("/mcp", UriKind.Relative), JsonRpcRequest.ToolsCall(ToolNames.DescribeTable, new { tableName = "SalesLT.Product" }));
+        var body = await response.Content.ReadAsStringAsync();
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.DoesNotContain("\"isError\":true", body, StringComparison.Ordinal);
+        // The mock returns "nvarchar" with 100 bytes: "NVARCHAR(50)" proves the call went through
+        // SchemaService and SqlTypeFormatter, not straight from the repository to the agent.
+        Assert.Contains("NVARCHAR(50)", body, StringComparison.Ordinal);
+    }
+
     public sealed class Factory : WebApplicationFactory<Program>
     {
         protected override void ConfigureWebHost(IWebHostBuilder builder)
@@ -92,15 +108,30 @@ public sealed class McpEndpointTests : IClassFixture<McpEndpointTests.Factory>
 
             builder.ConfigureTestServices(services =>
             {
-                IReadOnlyList<TableInfo> tables = 
+                IReadOnlyList<TableInfo> tables =
                 [
                     new TableInfo("SalesLT", "Product", null),
                     new TableInfo("SalesLT", "Customer", null),
                 ];
+
+                // Raw rows as the database returns them: lower-case type names, lengths in bytes.
+                var productSchema = new TableSchemaRows(
+                    Description: null,
+                    Columns:
+                    [
+                        new ColumnRow(ColumnId: 1, Name: "ProductID", TypeName: "int", MaxLength: 4, Precision: 10, Scale: 0, IsNullable: false, Description: null),
+                        new ColumnRow(ColumnId: 2, Name: "Name", TypeName: "nvarchar", MaxLength: 100, Precision: 0, Scale: 0, IsNullable: false, Description: null),
+                    ],
+                    PrimaryKeyColumns: [new PrimaryKeyColumnRow(ColumnName: "ProductID", KeyOrdinal: 1)],
+                    ForeignKeyColumns: []);
+
                 var repository = new Mock<ISchemaRepository>();
                 repository
                     .Setup(r => r.GetTablesAsync(It.IsAny<CancellationToken>()))
                     .ReturnsAsync(tables);
+                repository
+                    .Setup(r => r.GetTableSchemaAsync(TableName.Parse("SalesLT.Product"), It.IsAny<CancellationToken>()))
+                    .ReturnsAsync(productSchema);
 
                 services.AddScoped(_ => repository.Object);
             });

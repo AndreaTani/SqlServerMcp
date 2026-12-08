@@ -11,4 +11,7 @@ internal static class ToolNames
 {
     /// <summary>The tool that lists the allowed tables.</summary>
     public const string ListTables = "list_tables";
+
+    /// <summary>The tool that describes the columns and keys of an allowed table.</summary>
+    public const string DescribeTable = "describe_table";
 }
