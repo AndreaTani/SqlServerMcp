@@ -15,4 +15,9 @@
     <PackageReference Include="ModelContextProtocol.AspNetCore" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- ToolNames is internal: the end-to-end tests call the tools with the same constants. -->
+    <InternalsVisibleTo Include="SqlServerMcp.Server.Tests" />
+  </ItemGroup>
+  
 </Project>

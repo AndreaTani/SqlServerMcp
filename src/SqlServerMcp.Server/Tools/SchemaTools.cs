@@ -13,7 +13,7 @@ namespace SqlServerMcp.Server.Tools;
 [McpServerToolType]
 public sealed class SchemaTools(SchemaService schemaService)
 {
-    [McpServerTool(Name = "list_tables", ReadOnly = true, Idempotent = true, Destructive = false, OpenWorld = false)]
+    [McpServerTool(Name = ToolNames.ListTables, ReadOnly = true, Idempotent = true, Destructive = false, OpenWorld = false)]
     [Description(
         "Lists the SQL Server tables you are allowed to query, as schema, name and an optional description. " +
         "Call this first to discover what data exists. Only these tables can be used with the other tools.")]

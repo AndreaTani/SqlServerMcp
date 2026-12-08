@@ -10,6 +10,7 @@ using Moq;
 using SqlServerMcp.Core.Abstractions;
 using SqlServerMcp.Core.Models;
 using SqlServerMcp.Server.Tests.Support;
+using SqlServerMcp.Server.Tools;
 
 namespace SqlServerMcp.Server.Tests;
 
@@ -64,7 +65,7 @@ public sealed class McpEndpointTests : IClassFixture<McpEndpointTests.Factory>
         var body = await response.Content.ReadAsStringAsync();
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Contains("list_tables", body, StringComparison.Ordinal);
+        Assert.Contains(ToolNames.ListTables, body, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -72,7 +73,7 @@ public sealed class McpEndpointTests : IClassFixture<McpEndpointTests.Factory>
     {
         using var client = _factory.CreateMcpClient(TestApiKey);
 
-        var response = await client.PostAsync(new Uri("/mcp", UriKind.Relative), JsonRpcRequest.ToolsCall("list_tables"));
+        var response = await client.PostAsync(new Uri("/mcp", UriKind.Relative), JsonRpcRequest.ToolsCall(ToolNames.ListTables));
         var body = await response.Content.ReadAsStringAsync();
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
