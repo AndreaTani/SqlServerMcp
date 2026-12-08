@@ -3,7 +3,7 @@
 An MCP (Model Context Protocol) server in C# that gives AI agents **safe, read-only access to SQL Server**.
 Built on .NET 10, ASP.NET Core and the official MCP C# SDK; CI/CD on Azure Pipelines and deployment to Azure Container Apps and Azure SQL are planned.
 
-> Status: work in progress (version 0.x). `list_tables` works end to end. `describe_table` is in progress: its rules (Core) and its data access (Infrastructure) are implemented and tested, the MCP tool is next. `query_table` is planned.
+> Status: work in progress (version 0.x). `list_tables` works end to end. `describe_table` answers valid requests end to end; its error responses (invalid, not allowed or unknown table) are next. `query_table` is planned.
 
 ## Why
 
@@ -41,7 +41,7 @@ flowchart LR
 | Tool | Status | What it does |
 |---|---|---|
 | `list_tables` | ✅ | Lists the tables the agent may use, with their `MS_Description`. |
-| `describe_table` | 🚧 | Columns in definition order with their SQL type (for example `NVARCHAR(50)`; `UNKNOWN` if the database user cannot see the type), nullability and description; the primary key in key order; outgoing foreign keys to allowed tables. Rules and data access done; MCP tool next. |
+| `describe_table` | 🚧 | Columns in definition order with their SQL type (for example `NVARCHAR(50)`; `UNKNOWN` if the database user cannot see the type), nullability and description; the primary key in key order; outgoing foreign keys to allowed tables. Works for valid requests; error responses next. |
 | `query_table` | 🔜 | Structured filters (column, operator, value) turned into a parameterized `SELECT TOP (n)`. The agent never sends raw SQL. |
 
 ## Security model
