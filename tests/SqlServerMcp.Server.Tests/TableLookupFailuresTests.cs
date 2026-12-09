@@ -1,4 +1,6 @@
-﻿using SqlServerMcp.Core.Results;
+﻿using Microsoft.Extensions.Logging.Abstractions;
+
+using SqlServerMcp.Core.Results;
 using SqlServerMcp.Server.Tools;
 
 namespace SqlServerMcp.Server.Tests;
@@ -22,5 +24,16 @@ public sealed class TableLookupFailuresTests
         // this test is what fails when a TableLookupError value has no message.
         var message = TableLookupFailures.MessageFor(error);
         Assert.False(string.IsNullOrWhiteSpace(message));
+    }
+
+    [Theory]
+    [MemberData(nameof(AllErrors))]
+    public void Log_EveryError_DoesNotThrow(TableLookupError error)
+    {
+        // Log uses a switch statement, which the compiler never checks for completeness:
+        // this test is what fails when a TableLookupError value has no log event.
+        // NullLogger discards the events: here only the choice of the event matters, their content is checked end to end.
+        var exception = Record.Exception(() => TableLookupFailures.Log(NullLogger.Instance, error, "SalesLT.Product", null));
+        Assert.Null(exception);
     }
 }
