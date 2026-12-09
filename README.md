@@ -41,7 +41,7 @@ flowchart LR
 | Tool | Status | What it does |
 |---|---|---|
 | `list_tables` | ✅ | Lists the tables the agent may use, with their `MS_Description`. |
-| `describe_table` | 🚧 | Columns in definition order with their SQL type (for example `NVARCHAR(50)`; `UNKNOWN` if the database user cannot see the type), nullability and description; the primary key in key order; outgoing foreign keys to allowed tables. Works for valid requests; Error responses done; logging of the errors next. |
+| `describe_table` | 🚧 | Columns in definition order with their SQL type (for example `NVARCHAR(50)`; `UNKNOWN` if the database user cannot see the type), nullability and description; the primary key in key order; outgoing foreign keys to allowed tables. Works for valid requests; Error responses and their security logs done; resilience test and homelab check next. |
 | `query_table` | 🔜 | Structured filters (column, operator, value) turned into a parameterized `SELECT TOP (n)`. The agent never sends raw SQL. |
 
 ## Security model

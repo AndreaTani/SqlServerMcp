@@ -1,11 +1,9 @@
 # Security
 
-SqlServerMcp gives AI agents read-only access to SQL Server. The agent is treated as an
-**untrusted client**: anything it sends may be wrong, malicious, or the result of prompt
-injection. This document explains how the server limits what an agent can do, which rules
-the code follows, and what is not covered yet.
+SqlServerMcp gives AI agents read-only access to SQL Server. The agent is treated as an **untrusted client**: 
+anything it sends may be wrong, malicious, or the result of prompt injection. This document explains how the server limits what an agent can do, which rules the code follows, and what is not covered yet.
 
-> Status: work in progress (version 0.x). Each item below is marked ✅ implemented or 🔜 planned.
+> Status: work in progress (version 0.x). `list_tables` works end to end. `describe_table` works end to end, including error responses and security logs for invalid, not allowed or unknown tables; a resilience test and the check against the real server are next. `query_table` is planned.
 
 ## Reporting a vulnerability
 
@@ -21,7 +19,7 @@ Each layer assumes the one before it could fail.
 | # | Layer | Where | Status |
 |---|---|---|---|
 | 1 | **Database permissions.** A dedicated user with `SELECT` granted table by table, explicit `DENY` on writes, `EXECUTE` and sensitive tables. On Azure, the Container App's managed identity: no password exists. SQL Server's metadata visibility hides tables and user-defined types the user has no permission on: `describe_table` reports such a table as not found, drops foreign keys that point to it, and reports a column type it cannot see as `UNKNOWN`. | [`db/create-readonly-user.sql`](db/create-readonly-user.sql) | ✅ local, 🔜 Azure |
-| 2 | **Table allow-list.** Tables not listed in `SqlMcp:AllowedTables` do not exist for the agent, even if the database user could read them: `list_tables` filters them out and `describe_table` omits foreign keys that point to them. Names are matched ignoring case, and the spelling from the allow-list is the one sent to the database. A table that is not allowed and one the database does not show get the same error message, so the response does not reveal which tables exist. | `TableAllowList`, `SchemaService`, `TableLookupFailures` | ✅ (`describe_table`: logs of rejected names 🔜) |
+| 2 | **Table allow-list.** Tables not listed in `SqlMcp:AllowedTables` do not exist for the agent, even if the database user could read them: `list_tables` filters them out and `describe_table` omits foreign keys that point to them. Names are matched ignoring case, and the spelling from the allow-list is the one sent to the database. A table that is not allowed and one the database does not show get the same error message, so the response does not reveal which tables exist. | `TableAllowList`, `SchemaService`, `TableLookupFailures` | ✅ (`describe_table`: logs of rejected names ✅) |
 | 3 | **Validated identifiers.** Names must match `^[A-Za-z_][A-Za-z0-9_]*$` (max 128 characters), so a validated name cannot carry SQL syntax. Quoted with `[ ]` and `]` escaped anyway. | `TableName` | ✅ tables, 🔜 columns |
 | 4 | **No free SQL.** The agent never sends SQL. `query_table` takes a structured request (table, columns, filters, top) and the server builds the statement. Values are always SQL parameters. | `QueryBuilder` | 🔜 |
 | 5 | **Limits.** Row cap (`SqlMcp:MaxRows`), command timeout (`SqlMcp:CommandTimeoutSeconds`), `ApplicationIntent=ReadOnly`. | `SqlMcpOptions`, `SqlConnectionFactory` | ✅ timeout and intent, 🔜 row cap in `query_table` |
@@ -81,8 +79,15 @@ still use reflection. Attackers are kept out by the layers above, not by access 
 |---|---|---|
 | **1001** | The API key header is missing from the request | Information |
 | **1002** | The API key header is present but incorrect | Warning |
+| **2001** | A tool received a table name that is not valid. Only its length is logged, never the value (log injection, very long text) | Information |
+| **2002** | A tool received a valid table name that is not in the allow-list | Information |
+| **2003** | A table in the allow-list was not found in the database, or is not visible to the database user: the allow-list or the user's permissions need fixing | Warning |
 
-Both events record the client IP address and User-Agent. The key itself is never logged.
+Numbering: 1000–1999 authentication, 2000–2999 table access.
+
+All events record the client IP address and User-Agent. The API key is never logged.
+Rejected table names are logged at Information, not Warning: anyone with the API key could otherwise fill the logs with warnings. 2003 is a Warning because it points to a configuration error, not to the client.
+The agent gets the same response for 2002 and 2003, so it cannot tell whether a table exists.
 Behind a reverse proxy, such as the Azure Container Apps ingress, the recorded IP address is the proxy's until the ForwardedHeaders middleware is configured. 🔜
 
 ## Known risks and planned countermeasures
