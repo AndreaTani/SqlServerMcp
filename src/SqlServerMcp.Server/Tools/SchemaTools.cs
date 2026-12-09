@@ -16,7 +16,7 @@ namespace SqlServerMcp.Server.Tools;
 /// The descriptions are part of the product, because they are what the agent reads.
 /// </summary>
 [McpServerToolType]
-public sealed class SchemaTools(SchemaService schemaService)
+public sealed class SchemaTools(SchemaService schemaService, ILogger<SchemaTools> logger, IHttpContextAccessor httpContextAccessor)
 {
     [McpServerTool(Name = ToolNames.ListTables, ReadOnly = true, Idempotent = true, Destructive = false, OpenWorld = false)]
     [Description(
@@ -40,10 +40,13 @@ public sealed class SchemaTools(SchemaService schemaService)
 
         if (result.IsFailure)
         {
+            // The security event is for the operator; the agent only gets the fixed message below.
+            TableLookupFailures.Log(logger, result.Error.Value, tableName, httpContextAccessor.HttpContext);
+
             // Expected failure: an error result with a fixed message, never an exception (see TableLookupFailures).
-            return new CallToolResult 
-            { 
-                IsError = true, 
+            return new CallToolResult
+            {
+                IsError = true,
                 Content = [new TextContentBlock { Text = TableLookupFailures.MessageFor(result.Error.Value) }],
             };
         }

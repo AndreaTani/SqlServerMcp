@@ -37,6 +37,9 @@ builder.Services
 
 builder.Services.AddHealthChecks();
 
+// Lets the tools read the caller's IP address and User-Agent for the security logs.
+builder.Services.AddHttpContextAccessor();
+
 var app = builder.Build();
 
 // Liveness probe for Container Apps. Deliberately outside the API key check.

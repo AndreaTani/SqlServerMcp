@@ -6,11 +6,15 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Testing;
+
 using Moq;
 
 using SqlServerMcp.Core.Abstractions;
 using SqlServerMcp.Core.Models;
 using SqlServerMcp.Core.Security;
+using SqlServerMcp.Server.Security;
 using SqlServerMcp.Server.Tests.Support;
 using SqlServerMcp.Server.Tools;
 
@@ -18,7 +22,7 @@ namespace SqlServerMcp.Server.Tests;
 
 /// <summary>
 /// Hosts the real ASP.NET Core pipeline in memory, with the database replaced by a mock.
-/// Verifies the HTTP-level security (health is public, /mcp requires the API key) and calls the tools end to end.
+/// Verifies the HTTP-level security (health is public, /mcp requires the API key), calls the tools end to end and checks their security logs.
 /// </summary>
 [Trait(TestTraits.Category, TestCategories.Integration)]
 public sealed class McpEndpointTests : IClassFixture<McpEndpointTests.Factory>
@@ -26,8 +30,16 @@ public sealed class McpEndpointTests : IClassFixture<McpEndpointTests.Factory>
     private const string TestApiKey = "test-key-123";
     private const string WrongApiKey = "wrong-key-7f3a9c";
     private readonly Factory _factory;
+    private readonly FakeLogCollector _logs;
 
-    public McpEndpointTests(Factory factory) => _factory = factory;
+    public McpEndpointTests(Factory factory)
+    {
+        _factory = factory;
+        _logs = _factory.Services.GetFakeLogCollector();
+
+        // The factory, and so its log collector, is shared by all the tests in the class: start each test empty.
+        _logs.Clear();
+    }
 
     [Fact]
     public async Task Health_WithoutApiKey_ReturnsOk()
@@ -144,6 +156,50 @@ public sealed class McpEndpointTests : IClassFixture<McpEndpointTests.Factory>
         Assert.Equal(TableLookupFailures.TableNotAvailableMessage, toolResponse.Text);
     }
 
+    [Fact]
+    public async Task Mcp_CallDescribeTable_InvalidName_LogsLengthAtInformation()
+    {
+        using var client = _factory.CreateMcpClient(TestApiKey);
+
+        const string tableName = "Sales-LT.Product";
+        _ = await client.PostAsync(new Uri("/mcp", UriKind.Relative), JsonRpcRequest.ToolsCall(ToolNames.DescribeTable, new { tableName }));
+        var invalidNameRecords = _logs.GetSnapshot().Where(l => l.Id == SecurityLogEvents.InvalidTableName);
+
+        var record = Assert.Single(invalidNameRecords);
+        Assert.Equal(LogLevel.Information, record.Level);
+        Assert.Contains($"({tableName.Length} characters)", record.Message, StringComparison.Ordinal);
+        // The raw value can contain line breaks or very long text: only its length is logged.
+        Assert.DoesNotContain(tableName, record.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Mcp_CallDescribeTable_NotAllowedTable_LogsTableAtInformation()
+    {
+        using var client = _factory.CreateMcpClient(TestApiKey);
+
+        const string tableName = "SalesLT.Customer";
+        _ = await client.PostAsync(new Uri("/mcp", UriKind.Relative), JsonRpcRequest.ToolsCall(ToolNames.DescribeTable, new { tableName }));
+        var notAllowedRecords = _logs.GetSnapshot().Where(l => l.Id == SecurityLogEvents.TableNotAllowed);
+
+        var record = Assert.Single(notAllowedRecords);
+        Assert.Equal(LogLevel.Information, record.Level);
+        Assert.Contains(tableName, record.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Mcp_CallDescribeTable_TableMissingFromDatabase_LogsTableAtWarning()
+    {
+        using var client = _factory.CreateMcpClient(TestApiKey);
+
+        const string tableName = "SalesLT.ProductModel";
+        _ = await client.PostAsync(new Uri("/mcp", UriKind.Relative), JsonRpcRequest.ToolsCall(ToolNames.DescribeTable, new { tableName }));
+        var missingTableRecords = _logs.GetSnapshot().Where(l => l.Id == SecurityLogEvents.AllowedTableNotFound);
+
+        var record = Assert.Single(missingTableRecords);
+        Assert.Equal(LogLevel.Warning, record.Level);
+        Assert.Contains(tableName, record.Message, StringComparison.Ordinal);
+    }
+
     public sealed class Factory : WebApplicationFactory<Program>
     {
         protected override void ConfigureWebHost(IWebHostBuilder builder)
@@ -155,6 +211,9 @@ public sealed class McpEndpointTests : IClassFixture<McpEndpointTests.Factory>
 
             builder.ConfigureTestServices(services =>
             {
+                // Collects the logs in memory, next to the usual providers, so the tests can check the security events.
+                services.AddFakeLogging();
+
                 IReadOnlyList<TableInfo> tables =
                 [
                     new TableInfo("SalesLT", "Product", null),
