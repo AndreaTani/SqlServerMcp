@@ -1,6 +1,7 @@
 using System.Net;
 
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.ApplicationParts;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
@@ -95,6 +96,52 @@ public sealed class McpEndpointTests : IClassFixture<McpEndpointTests.Factory>
         // The mock returns "nvarchar" with 100 bytes: "NVARCHAR(50)" proves the call went through
         // SchemaService and SqlTypeFormatter, not straight from the repository to the agent.
         Assert.Contains("NVARCHAR(50)", body, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Mcp_CallDescribeTable_InvalidName_ReturnsFormatError()
+    {
+        using var client = _factory.CreateMcpClient(TestApiKey);
+
+        // A hyphen is not allowed in an identifier: TableName.TryParse fails (case A, InvalidName).
+        var response = await client.PostAsync(new Uri("/mcp", UriKind.Relative), JsonRpcRequest.ToolsCall(ToolNames.DescribeTable, new { tableName = "Sales-LT.Product" }));
+        var body = await response.Content.ReadAsStringAsync();
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var toolResponse = ToolCallResponse.Parse(body);
+        Assert.True(toolResponse.IsError);
+        Assert.Equal(TableLookupFailures.InvalidNameMessage, toolResponse.Text);
+    }
+
+    [Fact]
+    public async Task Mcp_CallDescribeTable_NotAllowedTable_ReturnsNotAvailableError()
+    {
+        using var client = _factory.CreateMcpClient(TestApiKey);
+
+        // A valid name that is not in the allow-list (case B, NotAllowed): Core rejects it before calling the repository.
+        var response = await client.PostAsync(new Uri("/mcp", UriKind.Relative), JsonRpcRequest.ToolsCall(ToolNames.DescribeTable, new { tableName = "SalesLT.Customer" }));
+        var body = await response.Content.ReadAsStringAsync();
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var toolResponse = ToolCallResponse.Parse(body);
+        Assert.True(toolResponse.IsError);
+        Assert.Equal(TableLookupFailures.TableNotAvailableMessage, toolResponse.Text);
+    }
+
+    [Fact]
+    public async Task Mcp_CallDescribeTable_TableMissingFromDatabase_ReturnsNotAvailableError()
+    {
+        using var client = _factory.CreateMcpClient(TestApiKey);
+
+        // In the allow-list, but the mock has no Setup for it: a loose mock returns null,
+        // as the database does for a table that is missing or invisible to the login (case C, NotFound).
+        var response = await client.PostAsync(new Uri("/mcp", UriKind.Relative), JsonRpcRequest.ToolsCall(ToolNames.DescribeTable, new { tableName = "SalesLT.ProductModel" }));
+        var body = await response.Content.ReadAsStringAsync();
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var toolResponse = ToolCallResponse.Parse(body);
+        Assert.True(toolResponse.IsError);
+        Assert.Equal(TableLookupFailures.TableNotAvailableMessage, toolResponse.Text);
     }
 
     public sealed class Factory : WebApplicationFactory<Program>

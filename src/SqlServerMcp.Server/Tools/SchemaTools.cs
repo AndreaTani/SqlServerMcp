@@ -40,9 +40,12 @@ public sealed class SchemaTools(SchemaService schemaService)
 
         if (result.IsFailure)
         {
-            // Temporary: section 4, block 2 replaces this with an error result (IsError = true),
-            // a fixed message per error and a [LoggerMessage] log. Never throw for bad input.
-            throw new NotImplementedException("Error results for describe_table are not implemented yet.");
+            // Expected failure: an error result with a fixed message, never an exception (see TableLookupFailures).
+            return new CallToolResult 
+            { 
+                IsError = true, 
+                Content = [new TextContentBlock { Text = TableLookupFailures.MessageFor(result.Error.Value) }],
+            };
         }
 
         // Same serializer options the SDK uses for list_tables: camelCase names, null properties omitted.
