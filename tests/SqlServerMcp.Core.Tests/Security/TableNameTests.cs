@@ -36,6 +36,12 @@ public class TableNameTests
     [InlineData(".Product")]
     [InlineData("SalesLT.")]
     [InlineData("Sales LT.Product")]
+    // Line break in the middle (a trailing one would be trimmed, making the name valid).
+    [InlineData("SalesLT.Product\nWARN forged log line")]
+    // Control character: NUL.
+    [InlineData("SalesLT.Product\0")]
+    // Look-alike Unicode: the 'o' is the Cyrillic letter U+043E; identifiers are ASCII only.
+    [InlineData("SalesLT.Pr\u043Educt")]
     public void TryParse_InvalidOrMaliciousName_ReturnsFalse(string? input)
     {
         Assert.False(TableName.TryParse(input, out _));
