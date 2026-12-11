@@ -3,7 +3,7 @@
 An MCP (Model Context Protocol) server in C# that gives AI agents **safe, read-only access to SQL Server**.
 Built on .NET 10, ASP.NET Core and the official MCP C# SDK; CI/CD on Azure Pipelines and deployment to Azure Container Apps and Azure SQL are planned.
 
-> Status: work in progress (version 0.x). `list_tables` works end to end. `describe_table` works end to end, including error responses, security logs for invalid, not allowed or unknown tables, and a resilience test with malicious table names; the check against the real server is next. `query_table` is planned.
+> Status: work in progress (version 0.x). `list_tables` works end to end. `describe_table` works end to end, including error responses, security logs for invalid, not allowed or unknown tables, and a resilience test with malicious table names, and has been checked against a real SQL Server with the MCP Inspector and Claude Code. Next: warning-level handling of requests with a missing argument or an unknown tool, then `query_table`.
 
 ## Why
 
@@ -41,7 +41,7 @@ flowchart LR
 | Tool | Status | What it does |
 |---|---|---|
 | `list_tables` | ✅ | Lists the tables the agent may use, with their `MS_Description`. |
-| `describe_table` | 🚧 | Columns in definition order with their SQL type (for example `NVARCHAR(50)`; `UNKNOWN` if the database user cannot see the type), nullability and description; the primary key in key order; outgoing foreign keys to allowed tables. Error responses, their security logs and the resilience test done; homelab check next. |
+| `describe_table` | ✅ | Columns in definition order with their SQL type (for example `NVARCHAR(50)`; `UNKNOWN` if the database user cannot see the type), nullability and description; the primary key in key order; outgoing foreign keys to allowed tables. |
 | `query_table` | 🔜 | Structured filters (column, operator, value) turned into a parameterized `SELECT TOP (n)`. The agent never sends raw SQL. |
 
 ## Security model

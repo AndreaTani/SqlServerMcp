@@ -3,7 +3,7 @@
 SqlServerMcp gives AI agents read-only access to SQL Server. The agent is treated as an **untrusted client**: 
 anything it sends may be wrong, malicious, or the result of prompt injection. This document explains how the server limits what an agent can do, which rules the code follows, and what is not covered yet.
 
-> Status: work in progress (version 0.x). `list_tables` works end to end. `describe_table` works end to end, including error responses, security logs for invalid, not allowed or unknown tables, and a resilience test with malicious table names; the check against the real server is next. `query_table` is planned.
+> Status: work in progress (version 0.x). `list_tables` works end to end. `describe_table` works end to end, including error responses, security logs for invalid, not allowed or unknown tables, and a resilience test with malicious table names, and has been checked against a real SQL Server with the MCP Inspector and Claude Code. Next: warning-level handling of requests with a missing argument or an unknown tool, then `query_table`.
 
 ## Reporting a vulnerability
 
