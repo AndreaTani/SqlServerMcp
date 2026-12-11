@@ -3,7 +3,7 @@
 SqlServerMcp gives AI agents read-only access to SQL Server. The agent is treated as an **untrusted client**: 
 anything it sends may be wrong, malicious, or the result of prompt injection. This document explains how the server limits what an agent can do, which rules the code follows, and what is not covered yet.
 
-> Status: work in progress (version 0.x). `list_tables` works end to end. `describe_table` works end to end, including error responses and security logs for invalid, not allowed or unknown tables; a resilience test and the check against the real server are next. `query_table` is planned.
+> Status: work in progress (version 0.x). `list_tables` works end to end. `describe_table` works end to end, including error responses, security logs for invalid, not allowed or unknown tables, and a resilience test with malicious table names; the check against the real server is next. `query_table` is planned.
 
 ## Reporting a vulnerability
 
@@ -40,6 +40,12 @@ A request must never be able to stop the process. In practice:
   everything that comes from outside.
 - No `async void` and no `Task.Run` without `await`: an unobserved exception must not be
   able to crash the host.
+
+`McpEndpointTests` sends `describe_table` one malicious table name for each family of input
+(SQL syntax, a line break inside the name, a NUL character, a look-alike Unicode letter,
+100,000 characters, a four-part name). Each one must get the invalid-name error response, a
+valid request on the same server right after must still work, and nothing may be logged as
+an error.
 
 ### Fail fast, with a message that names the setting
 
