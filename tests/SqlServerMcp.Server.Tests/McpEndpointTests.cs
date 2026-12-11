@@ -41,6 +41,26 @@ public sealed class McpEndpointTests : IClassFixture<McpEndpointTests.Factory>
         _logs.Clear();
     }
 
+    /// <summary>
+    /// One table name for each family of malicious input; every one must stop at <see cref="TableName.TryParse"/> (case A, InvalidName).
+    /// The full list of invalid names is in TableNameTests: here the point is the whole path through the server, not the rule.
+    /// </summary>
+    public static TheoryData<string> MaliciousTableNames => [
+        // SQL syntax: a statement separator, a second statement and a comment.
+        "SalesLT.Product; DROP TABLE SalesLT.Product; --",
+        // Line break in the middle: a forged log line if the raw value were ever logged. A trailing line break would be trimmed, making the name valid.
+        "SalesLT.Product\nWARN forged log line",
+        // Very long input (100,000 characters): rejected by the length limit, and only its length is logged.
+        new string('A', 100_000),
+        // Control character: NUL, which some libraries and log viewers treat as the end of the string.
+        "SalesLT.Product\0",
+        // Look-alike Unicode: the 'o' in Product is the Cyrillic letter U+043E. Identifiers are ASCII only.
+        "SalesLT.Pr\u043Educt",
+        // Four-part name: a probe for linked servers and other databases.
+        "OtherServer.OtherDb.SalesLT.Product",
+    ];
+
+
     [Fact]
     public async Task Health_WithoutApiKey_ReturnsOk()
     {
@@ -198,6 +218,33 @@ public sealed class McpEndpointTests : IClassFixture<McpEndpointTests.Factory>
         var record = Assert.Single(missingTableRecords);
         Assert.Equal(LogLevel.Warning, record.Level);
         Assert.Contains(tableName, record.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [MemberData(nameof(MaliciousTableNames))]
+    public async Task Mcp_CallDescribeTable_MaliciousName_ReturnsFormatErrorAndKeepsWorking(string tableName)
+    {
+        using var client = _factory.CreateMcpClient(TestApiKey);
+
+        var response = await client.PostAsync(new Uri("/mcp", UriKind.Relative), JsonRpcRequest.ToolsCall(ToolNames.DescribeTable, new { tableName }));
+        var body = await response.Content.ReadAsStringAsync();
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var toolResponse = ToolCallResponse.Parse(body);
+        Assert.True(toolResponse.IsError);
+        Assert.Equal(TableLookupFailures.InvalidNameMessage, toolResponse.Text);
+
+        // Same client, same server: a malicious request must leave nothing behind that breaks the next one.
+        response = await client.PostAsync(new Uri("/mcp", UriKind.Relative), JsonRpcRequest.ToolsCall(ToolNames.DescribeTable, new { tableName = "SalesLT.Product" }));
+        body = await response.Content.ReadAsStringAsync();
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        toolResponse = ToolCallResponse.Parse(body);
+        Assert.False(toolResponse.IsError);
+
+        // An exception escaping the tool would make the SDK log an Error (ToolCallError): expected failures never do.
+        var logErrorRecords = _logs.GetSnapshot().Where(l => l.Level >= LogLevel.Error);
+        Assert.Empty(logErrorRecords);
     }
 
     public sealed class Factory : WebApplicationFactory<Program>
