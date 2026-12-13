@@ -289,6 +289,25 @@ public sealed class McpEndpointTests : IClassFixture<McpEndpointTests.Factory>
     }
 
     [Fact]
+    public async Task Mcp_CallToolWithNonStringName_ReturnsInvalidParamsError()
+    {
+        using var client = _factory.CreateMcpClient(TestApiKey);
+
+        // A number as the tool name: the filter reads the name with TryGetValue, so it is an unknown tool.
+        // With GetValue the filter would throw, and the client would get -32603 with nothing in the logs.
+        var response = await client.PostAsync(new Uri("/mcp", UriKind.Relative), JsonRpcRequest.ToolsCallWithName(42));
+        var body = await response.Content.ReadAsStringAsync();
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        // A protocol error (JSON-RPC), not a tool result: there is no tool to report it.
+        // The SDK alone answers -32602 too, but its message repeats the name sent by the client.
+        var errorResponse = JsonRpcErrorResponse.Parse(body);
+
+        Assert.Equal((int)McpErrorCode.InvalidParams, errorResponse.Code);
+        Assert.Equal(McpRequestFilters.UnknownToolMessage, errorResponse.Message);
+    }
+
+    [Fact]
     public async Task Mcp_CallDescribeTable_MissingArgument_ReturnsMissingArgumentsError()
     {
         using var client = _factory.CreateMcpClient(TestApiKey);
