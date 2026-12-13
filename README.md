@@ -3,7 +3,7 @@
 An MCP (Model Context Protocol) server in C# that gives AI agents **safe, read-only access to SQL Server**.
 Built on .NET 10, ASP.NET Core and the official MCP C# SDK; CI/CD on Azure Pipelines and deployment to Azure Container Apps and Azure SQL are planned.
 
-> Status: work in progress (version 0.x). `list_tables` works end to end. `describe_table` works end to end, including error responses, security logs for invalid, not allowed or unknown tables, and a resilience test with malicious table names, and has been checked against a real SQL Server with the MCP Inspector and Claude Code. Next: warning-level handling of requests with a missing argument or an unknown tool, then `query_table`.
+> Status: work in progress (version 0.x). `list_tables` works end to end. `describe_table` works end to end, including error responses, security logs for invalid, not allowed or unknown tables, and a resilience test with malicious table names, and has been checked against a real SQL Server with the MCP Inspector and Claude Code. Requests for an unknown tool or without a required argument get a fixed error response and a Warning log, never an error in the logs. Next: `query_table`.
 
 ## Why
 

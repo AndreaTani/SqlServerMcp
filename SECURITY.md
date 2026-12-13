@@ -3,7 +3,7 @@
 SqlServerMcp gives AI agents read-only access to SQL Server. The agent is treated as an **untrusted client**: 
 anything it sends may be wrong, malicious, or the result of prompt injection. This document explains how the server limits what an agent can do, which rules the code follows, and what is not covered yet.
 
-> Status: work in progress (version 0.x). `list_tables` works end to end. `describe_table` works end to end, including error responses, security logs for invalid, not allowed or unknown tables, and a resilience test with malicious table names, and has been checked against a real SQL Server with the MCP Inspector and Claude Code. Next: warning-level handling of requests with a missing argument or an unknown tool, then `query_table`.
+> Status: work in progress (version 0.x). `list_tables` works end to end. `describe_table` works end to end, including error responses, security logs for invalid, not allowed or unknown tables, and a resilience test with malicious table names, and has been checked against a real SQL Server with the MCP Inspector and Claude Code. Requests for an unknown tool or without a required argument get a fixed error response and a Warning log, never an error in the logs. Next: `query_table`.
 
 ## Reporting a vulnerability
 
@@ -47,6 +47,16 @@ A request must never be able to stop the process. In practice:
 valid request on the same server right after must still work, and nothing may be logged as
 an error.
 
+Some requests are never sent by a real MCP client, which reads the tools and their input
+schemas from `tools/list`. `McpRequestFilters` rejects them before the MCP SDK handles them:
+a `tools/call` for a tool that does not exist gets a JSON-RPC error (-32602) with a fixed
+message that never repeats the name sent by the client, and a call without an argument that
+the tool's input schema marks as required gets an error result naming the missing arguments,
+without running the tool. The check reads the input schema, so it covers every tool without
+code of its own. Without these filters the SDK would log an error for each such request, and
+anyone with the API key could trigger it at will. `McpEndpointTests` checks both responses,
+their Warning events and that nothing is logged as an error.
+
 ### Fail fast, with a message that names the setting
 
 At startup the server validates its configuration and stops if any of these is wrong:
@@ -88,12 +98,15 @@ still use reflection. Attackers are kept out by the layers above, not by access 
 | **2001** | A tool received a table name that is not valid. Only its length is logged, never the value (log injection, very long text) | Information |
 | **2002** | A tool received a valid table name that is not in the allow-list | Information |
 | **2003** | A table in the allow-list was not found in the database, or is not visible to the database user: the allow-list or the user's permissions need fixing | Warning |
+| **3001** | A tools/call request named a tool that does not exist, or sent a name that is not a string. Only the length of the name is logged, never the value | Warning |
+| **3002** | A tools/call request did not send an argument that the tool's input schema marks as required. The tool and argument names come from the schema, not from the request | Warning |
 
-Numbering: 1000–1999 authentication, 2000–2999 table access.
+Numbering: 1000–1999 authentication, 2000–2999 table access, 3000–3999 invalid MCP requests (requests a real MCP client never sends).
 
 All events record the client IP address and User-Agent. The API key is never logged.
 Rejected table names are logged at Information, not Warning: anyone with the API key could otherwise fill the logs with warnings. 2003 is a Warning because it points to a configuration error, not to the client.
 The agent gets the same response for 2002 and 2003, so it cannot tell whether a table exists.
+3001 and 3002 are Warnings, unlike rejected table names: an agent can ask for a table it is not allowed to see by mistake, but a real MCP client never sends these requests, so they point to a broken client or a probe.
 Behind a reverse proxy, such as the Azure Container Apps ingress, the recorded IP address is the proxy's until the ForwardedHeaders middleware is configured. 🔜
 
 ## Known risks and planned countermeasures
