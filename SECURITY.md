@@ -118,4 +118,4 @@ Behind a reverse proxy, such as the Azure Container Apps ingress, the recorded I
 | **Prompt injection from the data** (text stored in the database that tries to instruct the agent) | The server is read-only and the agent cannot run free SQL, so injected instructions cannot write or escalate; data is returned as data, never as instructions | 🔜 documented handling |
 | **Configuration drift** between `SqlMcp:AllowedTables` and the database grants | Both lists must be kept in sync; the database layer still blocks anything not granted | Manual |
 | **Sensitive columns** inside allowed tables | Column deny-list | 🔜 after the MVP |
-
+| **Table names in descriptions** (`MS_Description` text written by the database owner can name tables outside the allow-list, e.g. "Foreign key to Customer.CustomerID") | Descriptions are returned as written, so their author decides what they reveal. A name alone gives no access: the allow-list and the database permissions still block those tables. Planned: a setting to leave descriptions out of the responses | Known limit, 🔜 setting after the MVP |
