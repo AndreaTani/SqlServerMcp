@@ -9,11 +9,14 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Testing;
 
+using ModelContextProtocol;
+
 using Moq;
 
 using SqlServerMcp.Core.Abstractions;
 using SqlServerMcp.Core.Models;
 using SqlServerMcp.Core.Security;
+using SqlServerMcp.Server.Filters;
 using SqlServerMcp.Server.Security;
 using SqlServerMcp.Server.Tests.Support;
 using SqlServerMcp.Server.Tools;
@@ -29,6 +32,8 @@ public sealed class McpEndpointTests : IClassFixture<McpEndpointTests.Factory>
 {
     private const string TestApiKey = "test-key-123";
     private const string WrongApiKey = "wrong-key-7f3a9c";
+    private const string UnknownToolName = "drop_table"; // A tool the server does not have: the filter must reject it before the SDK handles the call.
+    private const string DescribeTableArgument = "tableName"; // The required argument of describe_table, as named in its input schema (the C# parameter name of DescribeTableAsync).
     private readonly Factory _factory;
     private readonly FakeLogCollector _logs;
 
@@ -243,6 +248,81 @@ public sealed class McpEndpointTests : IClassFixture<McpEndpointTests.Factory>
         Assert.False(toolResponse.IsError);
 
         // An exception escaping the tool would make the SDK log an Error (ToolCallError): expected failures never do.
+        var logErrorRecords = _logs.GetSnapshot().Where(l => l.Level >= LogLevel.Error);
+        Assert.Empty(logErrorRecords);
+    }
+
+    [Fact]
+    public async Task Mcp_CallUnknownTool_ReturnsInvalidParamsError()
+    {
+        using var client = _factory.CreateMcpClient(TestApiKey);
+
+        var response = await client.PostAsync(new Uri("/mcp", UriKind.Relative), JsonRpcRequest.ToolsCall(UnknownToolName));
+        var body = await response.Content.ReadAsStringAsync();
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        // A protocol error (JSON-RPC), not a tool result: there is no tool to report it.
+        // The SDK alone answers -32602 too, but its message repeats the name sent by the client.
+        var errorResponse = JsonRpcErrorResponse.Parse(body);
+        
+        Assert.Equal((int)McpErrorCode.InvalidParams, errorResponse.Code);
+        Assert.Equal(McpRequestFilters.UnknownToolMessage, errorResponse.Message);
+    }
+
+    [Fact]
+    public async Task Mcp_CallUnknownTool_LogsLengthAtWarning()
+    {
+        using var client = _factory.CreateMcpClient(TestApiKey);
+
+        _ = await client.PostAsync(new Uri("/mcp", UriKind.Relative), JsonRpcRequest.ToolsCall(UnknownToolName));
+        var unknownToolRecords = _logs.GetSnapshot().Where(l => l.Id == SecurityLogEvents.UnknownTool);
+
+        var record = Assert.Single(unknownToolRecords);
+        Assert.Equal(LogLevel.Warning, record.Level);
+        // The client can send any text as the tool name: only its length is logged, as for invalid table names.
+        Assert.Contains($"({UnknownToolName.Length} characters)", record.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(UnknownToolName, record.Message, StringComparison.Ordinal);
+        
+        // The SDK alone logs an Error (ToolCallError) for every unknown tool: anyone with the API key could trigger it at will.
+        var logErrorRecords = _logs.GetSnapshot().Where(l => l.Level >= LogLevel.Error);
+        Assert.Empty(logErrorRecords);
+    }
+
+    [Fact]
+    public async Task Mcp_CallDescribeTable_MissingArgument_ReturnsMissingArgumentsError()
+    {
+        using var client = _factory.CreateMcpClient(TestApiKey);
+
+        // ToolsCall without arguments sends an empty "arguments" object: tableName is missing.
+        var response = await client.PostAsync(new Uri("/mcp", UriKind.Relative), JsonRpcRequest.ToolsCall(ToolNames.DescribeTable));
+        var body = await response.Content.ReadAsStringAsync();
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        // An execution error (isError), as the MCP specification asks for invalid input: the agent can read it and fix the call.
+        var toolResponse = ToolCallResponse.Parse(body);
+
+        var isError = toolResponse.IsError;
+        var text = toolResponse.Text;
+
+        Assert.True(isError);
+        Assert.Equal(McpRequestFilters.MissingArgumentsMessage(ToolNames.DescribeTable, [DescribeTableArgument]), text);
+    }
+
+    [Fact]
+    public async Task Mcp_CallDescribeTable_MissingArgument_LogsToolAndArgumentAtWarning()
+    {
+        using var client = _factory.CreateMcpClient(TestApiKey);
+
+        _ = await client.PostAsync(new Uri("/mcp", UriKind.Relative), JsonRpcRequest.ToolsCall(ToolNames.DescribeTable));
+        var missingArgumentRecords = _logs.GetSnapshot().Where(l => l.Id == SecurityLogEvents.MissingRequiredArgument);
+
+        var record = Assert.Single(missingArgumentRecords);
+        Assert.Equal(LogLevel.Warning, record.Level);
+        // The tool and argument names come from the input schema, not from the request: they are safe to log.
+        Assert.Contains(ToolNames.DescribeTable, record.Message, StringComparison.Ordinal);
+        Assert.Contains(DescribeTableArgument, record.Message, StringComparison.Ordinal);
+
+        // The SDK alone logs an Error (ToolCallError) when a required argument is missing.
         var logErrorRecords = _logs.GetSnapshot().Where(l => l.Level >= LogLevel.Error);
         Assert.Empty(logErrorRecords);
     }

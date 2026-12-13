@@ -1,8 +1,10 @@
 using Microsoft.Extensions.Options;
+
 using SqlServerMcp.Core.Options;
 using SqlServerMcp.Core.Security;
 using SqlServerMcp.Core.Services;
 using SqlServerMcp.Infrastructure;
+using SqlServerMcp.Server.Filters;
 using SqlServerMcp.Server.Security;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -33,11 +35,13 @@ builder.Services.AddSqlServerInfrastructure(builder.Configuration);
 builder.Services
     .AddMcpServer()
     .WithHttpTransport()
-    .WithToolsFromAssembly();
+    .WithToolsFromAssembly()
+    // Tool calls a real MCP client never sends (unknown tool, missing required argument) are rejected before the SDK handles them.
+    .WithRequestValidation();
 
 builder.Services.AddHealthChecks();
 
-// Lets the tools read the caller's IP address and User-Agent for the security logs.
+// Lets the tools and the MCP request filters read the caller's IP address and User-Agent for the security logs.
 builder.Services.AddHttpContextAccessor();
 
 var app = builder.Build();
