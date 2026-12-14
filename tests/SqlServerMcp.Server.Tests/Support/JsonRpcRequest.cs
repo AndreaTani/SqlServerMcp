@@ -20,6 +20,6 @@ internal static class JsonRpcRequest
     /// <param name="name">The value sent as "name", serialized as it is: 42 becomes a JSON number.</param>
     internal static JsonContent ToolsCallWithName(object name)
     {
-        return RpcRequest("tools/call", new { name = new { }, arguments = new { } });
+        return RpcRequest("tools/call", new { name, arguments = new { } });
     }
 }
