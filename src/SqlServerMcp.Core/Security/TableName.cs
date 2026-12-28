@@ -78,6 +78,7 @@ public readonly partial record struct TableName
     private static bool IsValidIdentifier(string identifier) =>
         identifier.Length is > 0 and <= 128 && IdentifierRegex().IsMatch(identifier);
 
-    [GeneratedRegex("^[A-Za-z_][A-Za-z0-9_]*$", RegexOptions.CultureInvariant)]
+    // \z and not $: in .NET $ also matches before a trailing line break, so "SalesLT\n" would be a valid identifier.
+    [GeneratedRegex("^[A-Za-z_][A-Za-z0-9_]*\\z", RegexOptions.CultureInvariant)]
     private static partial Regex IdentifierRegex();
 }

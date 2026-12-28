@@ -38,6 +38,8 @@ public class TableNameTests
     [InlineData("Sales LT.Product")]
     // Line break in the middle (a trailing one would be trimmed, making the name valid).
     [InlineData("SalesLT.Product\nWARN forged log line")]
+    // Line break at the end of the schema: Trim does not remove it, and in .NET a regex ending with $ accepts it.
+    [InlineData("SalesLT\n.Product")]
     // Control character: NUL.
     [InlineData("SalesLT.Product\0")]
     // Look-alike Unicode: the 'o' is the Cyrillic letter U+043E; identifiers are ASCII only.
