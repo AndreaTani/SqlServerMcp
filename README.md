@@ -1,5 +1,8 @@
 # SqlServerMcp
 
+![.NET 10](https://img.shields.io/badge/.NET-10-512BD4)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
 An MCP (Model Context Protocol) server in C# that gives AI agents **safe, read-only access to SQL Server**.
 Built on .NET 10, ASP.NET Core and the official MCP C# SDK; CI/CD on Azure Pipelines and deployment to Azure Container Apps and Azure SQL are planned.
 
