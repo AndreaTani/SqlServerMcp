@@ -11,7 +11,7 @@ public sealed class SqlMcpOptions
     [MinLength(1, ErrorMessage = "At least one table must be allowed.")]
     public List<string> AllowedTables { get; init; } = [];
 
-    /// <summary>Default and maximum number of rows a query may return.</summary>
+    /// <summary>Maximum number of rows a query may return. A request that asks for more is refused.</summary>
     [Range(1, 1000)]
     public int MaxRows { get; init; } = 100;
 

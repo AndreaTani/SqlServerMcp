@@ -20,6 +20,9 @@ public enum QueryValidationErrorCode
     /// <summary>The column was already requested, even if written with different letter case.</summary>
     DuplicateColumn,
 
+    /// <summary>None of the requested columns can be returned: they are all binary, very long or of unknown type.</summary>
+    NoReadableColumns,
+
     /// <summary>More conditions than the limit, counting all the groups. The single conditions are not checked.</summary>
     TooManyConditions,
 

@@ -8,7 +8,7 @@ namespace SqlServerMcp.Core.Results;
 /// Use it instead of exceptions for those failures (see the remarks on <see cref="Security.TableName.TryParse"/>).
 /// </summary>
 /// <typeparam name="TValue">The type of the value returned on success.</typeparam>
-/// <typeparam name="TError">An enum listing the expected failures.</typeparam>
+/// <typeparam name="TError">The expected failures: an enum, or a struct when the error carries more data. A struct keeps <see cref="Error"/> null on success.</typeparam>
 /// <remarks>
 /// The constructor is private: a result can only be created through <see cref="Success"/> or <see cref="Failure"/>,
 /// so an invalid state (both or neither) cannot exist.
@@ -21,7 +21,7 @@ namespace SqlServerMcp.Core.Results;
     Justification = "Success and Failure must reach the private constructor, which is what guarantees a valid state. " +
                     "A non-generic factory class would need a wider constructor and the same type arguments, since TError cannot be inferred.")]
 public sealed class Result<TValue, TError>
-    where TError : struct, Enum
+    where TError : struct
 {
     private Result(TValue? value, TError? error)
     {
