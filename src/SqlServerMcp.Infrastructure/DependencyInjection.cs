@@ -21,6 +21,7 @@ public static class DependencyInjection
 
         services.AddSingleton<ISqlConnectionFactory>(new SqlConnectionFactory(connectionString));
         services.AddScoped<ISchemaRepository, SqlSchemaRepository>();
+        services.AddScoped<IQueryRepository, SqlQueryRepository>();
 
         return services;
     }
