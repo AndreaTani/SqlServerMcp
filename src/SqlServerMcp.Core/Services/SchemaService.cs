@@ -50,21 +50,13 @@ public sealed class SchemaService(ISchemaRepository repository, TableAllowList a
     /// </remarks>
     public async Task<Result<TableDetails, TableLookupError>> DescribeTableAsync(string? tableName, CancellationToken cancellationToken)
     {
-        if (!TableName.TryParse(tableName, out var requested))
+        var lookup = await TableLookup.FindAsync(tableName, allowList, repository, cancellationToken).ConfigureAwait(false);
+        if (lookup.IsFailure)
         {
-            return Result<TableDetails, TableLookupError>.Failure(TableLookupError.InvalidName);
+            return Result<TableDetails, TableLookupError>.Failure(lookup.Error.Value);
         }
 
-        if (!allowList.TryGetAllowed(requested, out var table))
-        {
-            return Result<TableDetails, TableLookupError>.Failure(TableLookupError.NotAllowed);
-        }
-
-        var rows = await repository.GetTableSchemaAsync(table, cancellationToken).ConfigureAwait(false);
-        if (rows is null)
-        {
-            return Result<TableDetails, TableLookupError>.Failure(TableLookupError.NotFound);
-        }
+        var (table, rows) = lookup.Value;
 
         var columns = rows.Columns
             .OrderBy(c => c.ColumnId)
