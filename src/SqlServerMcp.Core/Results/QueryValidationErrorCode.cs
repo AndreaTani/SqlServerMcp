@@ -18,5 +18,17 @@ public enum QueryValidationErrorCode
     ColumnNotFound,
 
     /// <summary>The column was already requested, even if written with different letter case.</summary>
-    DuplicateColumn
+    DuplicateColumn,
+
+    /// <summary>More conditions than the limit, counting all the groups. The single conditions are not checked.</summary>
+    TooManyConditions,
+
+    /// <summary>A group of conditions is missing or empty.</summary>
+    EmptyFilterGroup,
+
+    /// <summary>A condition inside a group is missing (null).</summary>
+    MissingCondition,
+
+    /// <summary>The operator is missing or is not one of <see cref="Models.FilterOperator"/>.</summary>
+    InvalidOperator
 }
