@@ -13,21 +13,6 @@ namespace SqlServerMcp.Core.Services;
 /// </summary>
 internal static class QueryRequestValidator
 {
-    /// <summary>The maximum number of columns in one request: a huge list is rejected without checking it name by name.</summary>
-    public const int MaxColumns = 50;
-
-    /// <summary>The maximum number of conditions in one request, counting all the groups together.</summary>
-    public const int MaxConditions = 10;
-
-    /// <summary>The maximum number of values in the list of <see cref="FilterOperator.In"/>.</summary>
-    public const int MaxInValues = 50;
-
-    /// <summary>The maximum number of columns in the sort order.</summary>
-    public const int MaxSortColumns = 3;
-
-    /// <summary>The number of rows returned when the request does not say how many, unless the configured maximum is lower.</summary>
-    public const int DefaultRows = 20;
-
     /// <summary>
     /// Returns the requested columns as they are in the database, in the requested order. Use them only if no error was added.
     /// </summary>
@@ -39,7 +24,7 @@ internal static class QueryRequestValidator
             return [];
         }
 
-        if (request.Columns.Count > MaxColumns)
+        if (request.Columns.Count > QueryRequestLimits.MaxColumns)
         {
             errors.Add(new QueryValidationError(QueryValidationErrorCode.TooManyColumns, "columns"));
             return [];
@@ -80,7 +65,7 @@ internal static class QueryRequestValidator
         }
 
         // The groups are counted too: a huge list of empty groups has no conditions to count.
-        if (request.Filters.Count > MaxConditions || request.Filters.Sum(group => group?.Count ?? 0) > MaxConditions)
+        if (request.Filters.Count > QueryRequestLimits.MaxConditions || request.Filters.Sum(group => group?.Count ?? 0) > QueryRequestLimits.MaxConditions)
         {
             errors.Add(new QueryValidationError(QueryValidationErrorCode.TooManyConditions, "filters"));
             return [];
@@ -127,7 +112,7 @@ internal static class QueryRequestValidator
             return [];
         }
 
-        if (request.OrderBy.Count > MaxSortColumns)
+        if (request.OrderBy.Count > QueryRequestLimits.MaxSortColumns)
         {
             errors.Add(new QueryValidationError(QueryValidationErrorCode.TooManySortColumns, "orderBy"));
             return [];
@@ -186,7 +171,7 @@ internal static class QueryRequestValidator
     {
         if (request.Top is null)
         {
-            return Math.Min(DefaultRows, maxRows);
+            return Math.Min(QueryRequestLimits.DefaultRows, maxRows);
         }
 
         if (request.Top < 1 || request.Top > maxRows)
@@ -291,7 +276,7 @@ internal static class QueryRequestValidator
             return values;
         }
 
-        if (list.GetArrayLength() > MaxInValues)
+        if (list.GetArrayLength() > QueryRequestLimits.MaxInValues)
         {
             errors.Add(new QueryValidationError(QueryValidationErrorCode.TooManyValues, position));
             return values;

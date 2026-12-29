@@ -14,4 +14,7 @@ internal static class ToolNames
 
     /// <summary>The tool that describes the columns and keys of an allowed table.</summary>
     public const string DescribeTable = "describe_table";
+
+    /// <summary>The tool that reads the rows of an allowed table.</summary>
+    public const string QueryTable = "query_table";
 }

@@ -66,8 +66,8 @@ public class QueryRequestValidatorValuesTests
     }
 
     [Theory]
-    [InlineData(QueryRequestValidator.MaxInValues, 0)]
-    [InlineData(QueryRequestValidator.MaxInValues + 1, 1)]
+    [InlineData(QueryRequestLimits.MaxInValues, 0)]
+    [InlineData(QueryRequestLimits.MaxInValues + 1, 1)]
     public void ValidateFilters_InListLength_IsLimited(int length, int expectedErrors)
     {
         var (_, errors) = Validate("ProductID", FilterOperator.In, JsonSerializer.Serialize(Enumerable.Range(1, length)));

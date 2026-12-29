@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Options;
 
+using SqlServerMcp.Core.Abstractions;
 using SqlServerMcp.Core.Options;
 using SqlServerMcp.Core.Security;
 using SqlServerMcp.Core.Services;
@@ -28,6 +29,11 @@ builder.Services
 builder.Services.AddSingleton(sp =>
     new TableAllowList(sp.GetRequiredService<IOptions<SqlMcpOptions>>().Value.AllowedTables));
 builder.Services.AddScoped<SchemaService>();
+builder.Services.AddScoped(sp => new QueryService(
+    sp.GetRequiredService<ISchemaRepository>(),
+    sp.GetRequiredService<IQueryRepository>(),
+    sp.GetRequiredService<TableAllowList>(),
+    sp.GetRequiredService<IOptions<SqlMcpOptions>>().Value));
 builder.Services.AddSqlServerInfrastructure(builder.Configuration);
 
 // MCP over Streamable HTTP. SDK v2 is stateless by default, which suits

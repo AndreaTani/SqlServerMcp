@@ -39,7 +39,7 @@ public class QueryRequestValidatorOrderAndTopTests
     [Fact]
     public void ValidateOrderBy_TooManyColumns_ReturnsOnlyTooManySortColumns()
     {
-        var orderBy = Enumerable.Repeat<QueryOrder?>(new("NotAColumn"), QueryRequestValidator.MaxSortColumns + 1).ToArray();
+        var orderBy = Enumerable.Repeat<QueryOrder?>(new("NotAColumn"), QueryRequestLimits.MaxSortColumns + 1).ToArray();
 
         var (_, errors) = ValidateOrderBy(orderBy);
 
@@ -68,7 +68,7 @@ public class QueryRequestValidatorOrderAndTopTests
     }
 
     [Theory]
-    [InlineData(null, MaxRows, QueryRequestValidator.DefaultRows)]
+    [InlineData(null, MaxRows, QueryRequestLimits.DefaultRows)]
     // The configured maximum wins over the default.
     [InlineData(null, 5, 5)]
     [InlineData(1, MaxRows, 1)]

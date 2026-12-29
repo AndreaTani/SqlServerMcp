@@ -1,4 +1,4 @@
-﻿using SqlServerMcp.Core.Abstractions;
+using SqlServerMcp.Core.Abstractions;
 using SqlServerMcp.Core.Models;
 using SqlServerMcp.Core.Results;
 using SqlServerMcp.Core.Services;
@@ -42,7 +42,7 @@ public class QueryRequestValidatorFiltersTests
     public void ValidateFilters_TooManyConditionsAcrossGroups_ReturnsOnlyTooManyConditions()
     {
         // No group is over the limit on its own: the limit counts all the groups together.
-        var group = Enumerable.Repeat<QueryFilter?>(new("NotAColumn", FilterOperator.IsNull), QueryRequestValidator.MaxConditions).ToArray();
+        var group = Enumerable.Repeat<QueryFilter?>(new("NotAColumn", FilterOperator.IsNull), QueryRequestLimits.MaxConditions).ToArray();
 
         var (_, errors) = Validate(group, [_validFilter]);
 
@@ -53,7 +53,7 @@ public class QueryRequestValidatorFiltersTests
     public void ValidateFilters_TooManyEmptyGroups_ReturnsOnlyTooManyConditions()
     {
         // Empty groups have no conditions to count, but a huge list of them must not be checked one by one.
-        var groups = Enumerable.Repeat<QueryFilter?[]?>([], QueryRequestValidator.MaxConditions + 1).ToArray();
+        var groups = Enumerable.Repeat<QueryFilter?[]?>([], QueryRequestLimits.MaxConditions + 1).ToArray();
 
         var (_, errors) = Validate(groups);
 
@@ -63,7 +63,7 @@ public class QueryRequestValidatorFiltersTests
     [Fact]
     public void ValidateFilters_ExactlyMaxConditions_ReturnsNoErrors()
     {
-        var group = Enumerable.Repeat<QueryFilter?>(_validFilter, QueryRequestValidator.MaxConditions).ToArray();
+        var group = Enumerable.Repeat<QueryFilter?>(_validFilter, QueryRequestLimits.MaxConditions).ToArray();
 
         var (_, errors) = Validate([group]);
 

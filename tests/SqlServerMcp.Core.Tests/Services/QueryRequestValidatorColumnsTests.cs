@@ -1,4 +1,4 @@
-﻿using SqlServerMcp.Core.Abstractions;
+using SqlServerMcp.Core.Abstractions;
 using SqlServerMcp.Core.Models;
 using SqlServerMcp.Core.Results;
 using SqlServerMcp.Core.Services;
@@ -64,7 +64,7 @@ public class QueryRequestValidatorColumnsTests
     public void ValidateColumns_MoreThanMaxColumns_ReturnsOnlyTooManyColumns()
     {
         // Every name is also invalid: only the limit is reported, because the names must not be checked one by one.
-        var requested = Enumerable.Repeat<string?>("not valid", QueryRequestValidator.MaxColumns + 1).ToArray();
+        var requested = Enumerable.Repeat<string?>("not valid", QueryRequestLimits.MaxColumns + 1).ToArray();
 
         var (_, errors) = Validate(requested);
 
@@ -74,12 +74,12 @@ public class QueryRequestValidatorColumnsTests
     [Fact]
     public void ValidateColumns_ExactlyMaxColumns_ReturnsNoErrors()
     {
-        var tableColumns = Enumerable.Range(1, QueryRequestValidator.MaxColumns).Select(id => Column(id, $"Column{id}")).ToArray();
+        var tableColumns = Enumerable.Range(1, QueryRequestLimits.MaxColumns).Select(id => Column(id, $"Column{id}")).ToArray();
 
         var (columns, errors) = Validate(tableColumns, [.. tableColumns.Select(column => column.Name)]);
 
         Assert.Empty(errors);
-        Assert.Equal(QueryRequestValidator.MaxColumns, columns.Count);
+        Assert.Equal(QueryRequestLimits.MaxColumns, columns.Count);
     }
 
     [Theory]

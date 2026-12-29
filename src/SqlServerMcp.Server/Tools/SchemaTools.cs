@@ -57,7 +57,4 @@ public sealed class SchemaTools(SchemaService schemaService, ILogger<SchemaTools
             Content = [new TextContentBlock { Text = JsonSerializer.Serialize(result.Value, McpJsonUtilities.DefaultOptions) }],
         };
     }
-
-    // Next tools (see backlog):
-    //   query_table: structured filters turned into a parameterized SELECT TOP (n)
 }

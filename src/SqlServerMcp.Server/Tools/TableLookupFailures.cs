@@ -10,7 +10,7 @@ namespace SqlServerMcp.Server.Tools;
 
 /// <summary>
 /// What the agent sees, and what is logged, when a table name it sent cannot be resolved (a <see cref="TableLookupError"/>).
-/// Shared by every tool that takes a table name: describe_table today, query_table later.
+/// Shared by every tool that takes a table name: describe_table and query_table.
 /// </summary>
 /// <remarks>
 /// The messages never repeat the value sent by the agent.
