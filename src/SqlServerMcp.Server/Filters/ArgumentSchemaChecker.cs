@@ -4,7 +4,8 @@ namespace SqlServerMcp.Server.Filters;
 
 /// <summary>
 /// Compares the arguments of a tool call with the tool's input schema, to find the values the SDK could not read:
-/// for those it would throw, log an Error and answer with a generic text.
+/// for those it would throw, log an Error and answer with a generic text. It also finds the names that are not in the schema,
+/// which the SDK would silently ignore: with "filter" instead of "filters", the agent would get unfiltered rows without knowing it.
 /// </summary>
 /// <remarks>
 /// It knows only the part of JSON Schema that the SDK writes for our tools (<see cref="KnownKeywords"/>, <see cref="KnownTypes"/>).
@@ -25,21 +26,38 @@ internal static class ArgumentSchemaChecker
     };
 
     /// <summary>
-    /// Returns the position of the first argument that does not match, e.g. "filters[0][1].operator", or <see langword="null"/> if all match.
-    /// The names in it come from the schema and the numbers from this method, never from the client.
+    /// Returns the first argument that does not match, or <see langword="null"/> if all match.
     /// </summary>
     /// <param name="inputSchema">The input schema of the tool.</param>
-    /// <param name="arguments">The arguments sent by the client. The ones that are not in the schema are ignored, as the SDK does.</param>
-    public static string? FindMismatch(JsonElement inputSchema, IEnumerable<KeyValuePair<string, JsonElement>> arguments)
+    /// <param name="arguments">The arguments sent by the client.</param>
+    public static ArgumentMismatch? FindMismatch(JsonElement inputSchema, IEnumerable<KeyValuePair<string, JsonElement>> arguments)
     {
-        if (!inputSchema.TryGetProperty("properties", out var properties))
+        // A tool without arguments (list_tables) has nothing to misread, and some clients send it a dummy argument: accept anything.
+        if (!inputSchema.TryGetProperty("properties", out var properties) || !properties.EnumerateObject().Any())
         {
             return null;
         }
 
-        foreach (var (name, value) in arguments)
+        return FindMismatchInNames(properties, arguments, parentPosition: null);
+    }
+
+    /// <summary>
+    /// Checks each name sent by the client, then its value. The comparison is case-sensitive, as the names in the schema are.
+    /// It goes through what the client sent, not through the schema: a name written twice is checked twice, because the SDK reads both.
+    /// </summary>
+    private static ArgumentMismatch? FindMismatchInNames(JsonElement properties, IEnumerable<KeyValuePair<string, JsonElement>> values, string? parentPosition)
+    {
+        foreach (var (name, value) in values)
         {
-            if (properties.TryGetProperty(name, out var schema) && FindMismatch(schema, value, name) is { } mismatch)
+            if (!properties.TryGetProperty(name, out var schema))
+            {
+                return new ArgumentMismatch(parentPosition ?? "arguments", [.. properties.EnumerateObject().Select(property => property.Name)]);
+            }
+
+            // From here on the name is one of ours: it is safe to repeat.
+            var position = parentPosition is null ? name : $"{parentPosition}.{name}";
+
+            if (FindMismatch(schema, value, position) is { } mismatch)
             {
                 return mismatch;
             }
@@ -48,7 +66,7 @@ internal static class ArgumentSchemaChecker
         return null;
     }
 
-    private static string? FindMismatch(JsonElement schema, JsonElement value, string position)
+    private static ArgumentMismatch? FindMismatch(JsonElement schema, JsonElement value, string position)
     {
         // No "type" means that any value is allowed (the value of a filter).
         if (schema.ValueKind != JsonValueKind.Object || !schema.TryGetProperty("type", out var type))
@@ -60,12 +78,12 @@ internal static class ArgumentSchemaChecker
 
         if (value.ValueKind == JsonValueKind.Null)
         {
-            return AcceptsNull(type, hasEnum) ? null : position;
+            return AcceptsNull(type, hasEnum) ? null : new ArgumentMismatch(position);
         }
 
         if (!Types(type).Any(typeName => HasType(value, typeName)) || (hasEnum && !IsInEnum(value, allowedValues)))
         {
-            return position;
+            return new ArgumentMismatch(position);
         }
 
         return value.ValueKind switch
@@ -76,7 +94,7 @@ internal static class ArgumentSchemaChecker
         };
     }
 
-    private static string? FindMismatchInItems(JsonElement schema, JsonElement array, string position)
+    private static ArgumentMismatch? FindMismatchInItems(JsonElement schema, JsonElement array, string position)
     {
         if (!schema.TryGetProperty("items", out var itemSchema))
         {
@@ -98,7 +116,7 @@ internal static class ArgumentSchemaChecker
         return null;
     }
 
-    private static string? FindMismatchInProperties(JsonElement schema, JsonElement value, string position)
+    private static ArgumentMismatch? FindMismatchInProperties(JsonElement schema, JsonElement value, string position)
     {
         // The SDK does not report a missing property inside an object: it silently uses the default of its type.
         if (schema.TryGetProperty("required", out var required))
@@ -107,26 +125,14 @@ internal static class ArgumentSchemaChecker
             {
                 if (!value.TryGetProperty(name, out _))
                 {
-                    return $"{position}.{name}";
+                    return new ArgumentMismatch($"{position}.{name}");
                 }
             }
         }
 
-        if (!schema.TryGetProperty("properties", out var properties))
-        {
-            return null;
-        }
-
-        foreach (var property in properties.EnumerateObject())
-        {
-            if (value.TryGetProperty(property.Name, out var propertyValue)
-                && FindMismatch(property.Value, propertyValue, $"{position}.{property.Name}") is { } mismatch)
-            {
-                return mismatch;
-            }
-        }
-
-        return null;
+        return schema.TryGetProperty("properties", out var properties)
+            ? FindMismatchInNames(properties, value.EnumerateObject().Select(property => KeyValuePair.Create(property.Name, property.Value)), position)
+            : null;
     }
 
     /// <summary>
@@ -171,3 +177,10 @@ internal static class ArgumentSchemaChecker
                 allowed.ValueKind == JsonValueKind.String && string.Equals(allowed.GetString(), value.GetString(), StringComparison.OrdinalIgnoreCase));
     }
 }
+
+/// <summary>
+/// The first argument of a tool call that does not match the input schema.
+/// </summary>
+/// <param name="Position">Where it is, e.g. "filters[0][1].operator". Its names come from the schema and its numbers from the checker, never from the client.</param>
+/// <param name="ValidNames">When the client used a name that is not in the schema: the names it can use there. The wrong name is never repeated. Otherwise <see langword="null"/>.</param>
+internal sealed record ArgumentMismatch(string Position, IReadOnlyList<string>? ValidNames = null);

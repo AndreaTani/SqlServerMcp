@@ -42,7 +42,7 @@ builder.Services
     .AddMcpServer()
     .WithHttpTransport()
     .WithToolsFromAssembly()
-    // Wrong tool calls (unknown tool, missing argument, argument of the wrong type) are rejected before the SDK handles them.
+    // Wrong tool calls (unknown tool, missing argument, argument that does not match the schema) are rejected before the SDK handles them.
     .WithRequestValidation();
 
 builder.Services.AddHealthChecks();

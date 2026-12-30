@@ -173,13 +173,29 @@ public sealed class QueryTableEndpointTests : IClassFixture<QueryTableEndpointTe
         var response = await CallAsync(arguments);
 
         Assert.True(response.IsError);
-        Assert.Equal(McpRequestFilters.WrongArgumentTypeMessage(ToolNames.QueryTable, position), response.Text);
+        Assert.Equal(McpRequestFilters.WrongArgumentMessage(ToolNames.QueryTable, new ArgumentMismatch(position)), response.Text);
         Assert.Empty(_factory.Queries);
 
-        var record = SingleRecord(SecurityLogEvents.WrongArgumentType);
+        var record = SingleRecord(SecurityLogEvents.WrongArgument);
         Assert.Equal(LogLevel.Information, record.Level);
         Assert.Contains($"in {position},", record.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("DROP", record.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    // Ignored by the SDK: the query would return unfiltered rows.
+    [InlineData("""{ "tableName": "SalesLT.Product", "columns": ["Name"], "filter": [[{ "column": "Name", "operator": "IsNull" }]] }""", "arguments", "tableName, columns, filters, orderBy, top")]
+    [InlineData("""{ "tableName": "SalesLT.Product", "columns": ["Name"], "orderBy": [{ "column": "Name", "sort": "Desc" }] }""", "orderBy[0]", "column, direction")]
+    // The SDK would read this one, ignoring case, and then throw: the check must not be skipped by changing a letter.
+    [InlineData("""{ "tableName": "SalesLT.Product", "columns": ["Name"], "orderBy": [{ "column": "Name", "Direction": "DROP" }] }""", "orderBy[0]", "column, direction")]
+    public async Task Mcp_CallQueryTable_UnknownName_ReturnsValidNamesWithoutRunningTheQuery(string arguments, string position, string validNames)
+    {
+        var response = await CallAsync(arguments);
+
+        Assert.True(response.IsError);
+        Assert.Equal($"Wrong argument for query_table: {position} contains an unknown name. The valid names are: {validNames}.", response.Text);
+        Assert.Empty(_factory.Queries);
+        SingleRecord(SecurityLogEvents.WrongArgument);
     }
 
     [Fact]

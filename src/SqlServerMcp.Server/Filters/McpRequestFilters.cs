@@ -13,7 +13,7 @@ namespace SqlServerMcp.Server.Filters;
 
 /// <summary>
 /// Rejects the MCP requests the SDK would answer with an exception, before they reach its error handling: a tools/call for a tool
-/// that does not exist, without an argument the tool's input schema marks as required, or with an argument of the wrong type.
+/// that does not exist, without an argument the tool's input schema marks as required, or with an argument that does not match the schema.
 /// Registered in Program.cs with <see cref="WithRequestValidation"/>.
 /// </summary>
 /// <remarks>
@@ -38,17 +38,24 @@ internal static partial class McpRequestFilters
         return $"Missing required argument(s) for {toolName}: {string.Join(", ", argumentNames)}. See the tool's input schema in tools/list.";
     }
 
-    /// <summary>Returns the message for a tools/call request with an argument of the wrong type.</summary>
+    /// <summary>Returns the message for a tools/call request with an argument that does not match the tool's input schema.</summary>
     /// <param name="toolName">The name of the tool, as registered on the server.</param>
-    /// <param name="position">Where the value is, as returned by <see cref="ArgumentSchemaChecker"/>.</param>
-    public static string WrongArgumentTypeMessage(string toolName, string position)
+    /// <param name="mismatch">What <see cref="ArgumentSchemaChecker"/> found.</param>
+    public static string WrongArgumentMessage(string toolName, ArgumentMismatch mismatch)
     {
+        var position = mismatch.Position;
+
+        if (mismatch.ValidNames is not null)
+        {
+            return $"Wrong argument for {toolName}: {position} contains an unknown name. The valid names are: {string.Join(", ", mismatch.ValidNames)}.";
+        }
+
         return $"Wrong argument for {toolName}: {position} is missing, has the wrong type or is not one of the allowed values. See the tool's input schema in tools/list.";
     }
 
     /// <summary>
     /// Registers the filters that reject the wrong tool calls: an unknown tool (message filter), then a missing required argument
-    /// and an argument of the wrong type (call tool filters, in this order).
+    /// and an argument that does not match the schema (call tool filters, in this order).
     /// </summary>
     /// <param name="builder">The builder returned by AddMcpServer.</param>
     /// <returns>The same builder, so that the calls can be chained.</returns>
@@ -56,7 +63,7 @@ internal static partial class McpRequestFilters
     {
         return builder
             .WithMessageFilters(filters => filters.AddIncomingFilter(RejectUnknownTool))
-            .WithRequestFilters(filters => filters.AddCallToolFilter(RejectMissingArguments).AddCallToolFilter(RejectWrongArgumentTypes));
+            .WithRequestFilters(filters => filters.AddCallToolFilter(RejectMissingArguments).AddCallToolFilter(RejectWrongArguments));
     }
 
     /// <summary>
@@ -165,14 +172,14 @@ internal static partial class McpRequestFilters
 
     /// <summary>
     /// Call tool filter: answers a tools/call with an argument that does not match the tool's input schema (a text instead of a number,
-    /// an unknown operator, a list without its groups) with an error result that says where it is,
-    /// logs <see cref="SecurityLogEvents.WrongArgumentType"/> and does not run the tool.
+    /// an unknown operator, a list without its groups, a name that does not exist) with an error result that says where it is,
+    /// logs <see cref="SecurityLogEvents.WrongArgument"/> and does not run the tool.
     /// </summary>
     /// <remarks>
     /// Generic like <see cref="RejectMissingArguments"/>: it covers every tool, also the ones added later.
     /// It stops at the first mismatch: without the right types the rest of the request cannot be trusted.
     /// </remarks>
-    private static McpRequestHandler<CallToolRequestParams, CallToolResult> RejectWrongArgumentTypes(McpRequestHandler<CallToolRequestParams, CallToolResult> next)
+    private static McpRequestHandler<CallToolRequestParams, CallToolResult> RejectWrongArguments(McpRequestHandler<CallToolRequestParams, CallToolResult> next)
     {
         return async (context, cancellationToken) =>
         {
@@ -181,19 +188,19 @@ internal static partial class McpRequestFilters
                 return await next(context, cancellationToken);
             }
 
-            var position = ArgumentSchemaChecker.FindMismatch(tool.ProtocolTool.InputSchema, arguments);
+            var mismatch = ArgumentSchemaChecker.FindMismatch(tool.ProtocolTool.InputSchema, arguments);
 
             // Everything matches: let the tool run.
-            if (position is null)
+            if (mismatch is null)
             {
                 return await next(context, cancellationToken);
             }
 
             var (logger, remoteIpAddress, userAgent) = GetLoggerAndCaller(context.Services);
 
-            LogWrongArgumentType(logger, tool.ProtocolTool.Name, position, remoteIpAddress, userAgent);
+            LogWrongArgument(logger, tool.ProtocolTool.Name, mismatch.Position, remoteIpAddress, userAgent);
 
-            return ErrorResult(WrongArgumentTypeMessage(tool.ProtocolTool.Name, position));
+            return ErrorResult(WrongArgumentMessage(tool.ProtocolTool.Name, mismatch));
         };
     }
 
@@ -238,8 +245,8 @@ internal static partial class McpRequestFilters
     private static partial void LogMissingRequiredArgument(ILogger logger, string toolName, IEnumerable<string> arguments, IPAddress? remoteIpAddress, StringValues userAgent);
 
     [LoggerMessage(
-        EventId = SecurityLogEvents.WrongArgumentType,
+        EventId = SecurityLogEvents.WrongArgument,
         Level = LogLevel.Information,
-        Message = "Tool {ToolName} was called with a wrong value in {Position}, requested from {RemoteIpAddress} ({UserAgent})")]
-    private static partial void LogWrongArgumentType(ILogger logger, string toolName, string position, IPAddress? remoteIpAddress, StringValues userAgent);
+        Message = "Tool {ToolName} was called with a wrong name or value in {Position}, requested from {RemoteIpAddress} ({UserAgent})")]
+    private static partial void LogWrongArgument(ILogger logger, string toolName, string position, IPAddress? remoteIpAddress, StringValues userAgent);
 }

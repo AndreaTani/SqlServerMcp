@@ -48,7 +48,6 @@ public sealed class ArgumentSchemaCheckerTests
     [InlineData("""{ "groups": [null, [], [null, { "operator": null }]] }""")]
     // No type in the schema: any value.
     [InlineData("""{ "groups": [[{ "operator": "Equal", "value": { "a": 1 } }]] }""")]
-    [InlineData("""{ "notInTheSchema": 1 }""")]
     [InlineData("{}")]
     public void FindMismatch_MatchingArguments_ReturnsNull(string arguments)
     {
@@ -75,10 +74,42 @@ public sealed class ArgumentSchemaCheckerTests
     [InlineData("""{ "groups": [[{ "value": 1 }]] }""", "groups[0][0].operator")]
     public void FindMismatch_WrongArgument_ReturnsItsPosition(string arguments, string expected)
     {
-        Assert.Equal(expected, FindMismatch(arguments));
+        // The record compares the names by reference: null means that the value is wrong, not a name.
+        Assert.Equal(new ArgumentMismatch(expected), FindMismatch(arguments));
     }
 
-    private static string? FindMismatch(string arguments)
+    [Theory]
+    [InlineData("""{ "Name": "x" }""", "arguments", "name, count, top, flag, ratio, direction, groups")]
+    [InlineData("""{ "name": "x", "group": [] }""", "arguments", "name, count, top, flag, ratio, direction, groups")]
+    [InlineData("""{ "groups": [[{ "operator": "Equal" }, { "operator": "Equal", "val": 1 }]] }""", "groups[0][1]", "operator, value")]
+    public void FindMismatch_UnknownName_ReturnsValidNames(string arguments, string expectedPosition, string expectedNames)
+    {
+        var mismatch = FindMismatch(arguments);
+
+        Assert.NotNull(mismatch);
+        Assert.Equal(expectedPosition, mismatch.Position);
+        Assert.Equal(expectedNames, string.Join(", ", mismatch.ValidNames ?? []));
+    }
+
+    [Fact]
+    public void FindMismatch_NameWrittenTwice_ChecksBothValues()
+    {
+        // The SDK reads both values and throws on the first, even if the second is right.
+        var mismatch = FindMismatch("""{ "groups": [[{ "operator": "LIKES", "operator": "Equal" }]] }""");
+
+        Assert.Equal(new ArgumentMismatch("groups[0][0].operator"), mismatch);
+    }
+
+    [Fact]
+    public void FindMismatch_ToolWithoutArguments_AcceptsAnything()
+    {
+        var schema = JsonElement.Parse("""{ "type": "object", "properties": {} }""");
+        var arguments = new Dictionary<string, JsonElement> { ["dummy"] = JsonElement.Parse("1") };
+
+        Assert.Null(ArgumentSchemaChecker.FindMismatch(schema, arguments));
+    }
+
+    private static ArgumentMismatch? FindMismatch(string arguments)
     {
         var parsed = JsonElement.Parse(arguments).EnumerateObject().ToDictionary(property => property.Name, property => property.Value);
 

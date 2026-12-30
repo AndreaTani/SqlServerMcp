@@ -71,8 +71,8 @@ public static class SecurityLogEvents
     public const int MissingRequiredArgument = 3002;
 
     /// <summary>
-    /// A tools/call request sent an argument that does not match the tool's input schema. Only its position is logged, never the value.
+    /// A tools/call request sent an argument that does not match the tool's input schema: a wrong type, or a name that does not exist. Only its position is logged, never what was sent.
     /// Logged at Information, unlike the other events of this group: a normal agent can write "10" instead of 10.
     /// </summary>
-    public const int WrongArgumentType = 3003;
+    public const int WrongArgument = 3003;
 }
