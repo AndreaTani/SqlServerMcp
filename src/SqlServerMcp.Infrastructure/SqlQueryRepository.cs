@@ -18,6 +18,9 @@ namespace SqlServerMcp.Infrastructure;
 internal sealed class SqlQueryRepository(ISqlConnectionFactory connectionFactory, IOptions<SqlMcpOptions> options)
     : IQueryRepository
 {
+    /// <summary>The number SqlClient gives to its own timeout error; it is not an error of SQL Server.</summary>
+    private const int TimeoutErrorNumber = -2;
+
     /// <inheritdoc />
     public async Task<IReadOnlyList<IReadOnlyList<object?>>> GetRowsAsync(SqlQuery query, CancellationToken cancellationToken)
     {
@@ -33,6 +36,18 @@ internal sealed class SqlQueryRepository(ISqlConnectionFactory connectionFactory
             command.Parameters.Add(ToSqlParameter(parameter));
         }
 
+        try
+        {
+            return await ReadRowsAsync(command, cancellationToken).ConfigureAwait(false);
+        }
+        catch (SqlException exception) when (exception.Number == TimeoutErrorNumber)
+        {
+            throw new TimeoutException("The query took longer than the time limit.", exception);
+        }
+    }
+
+    private static async Task<List<IReadOnlyList<object?>>> ReadRowsAsync(SqlCommand command, CancellationToken cancellationToken)
+    {
         await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         var rows = new List<IReadOnlyList<object?>>();
 

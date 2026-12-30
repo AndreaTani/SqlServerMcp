@@ -51,6 +51,12 @@ public static class SecurityLogEvents
     public const int InvalidQueryRequest = 2005;
 
     /// <summary>
+    /// A valid query_table request took longer than SqlMcp:CommandTimeoutSeconds and was stopped.
+    /// Logged at Warning: it used the database for the whole time limit, so the operator may need an index, a smaller limit or fewer tables.
+    /// </summary>
+    public const int QueryTimedOut = 2006;
+
+    /// <summary>
     /// A tools/call request named a tool that does not exist, or sent a name that is not a string.
     /// Logged at Warning: a real MCP client takes the tool names from tools/list and never sends this,
     /// so it points to a broken client or a probe. Only the length of the name is logged, never the value.

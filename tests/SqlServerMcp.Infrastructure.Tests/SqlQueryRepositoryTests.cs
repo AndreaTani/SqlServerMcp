@@ -2,6 +2,7 @@ using System.Text.Json;
 
 using Microsoft.Extensions.Options;
 
+using SqlServerMcp.Core.Abstractions;
 using SqlServerMcp.Core.Models;
 using SqlServerMcp.Core.Options;
 using SqlServerMcp.Core.Security;
@@ -105,6 +106,19 @@ public sealed class SqlQueryRepositoryTests
         var result = await QueryAsync(new(Product, ["Name"], [[Filter("Name", FilterOperator.Equal, "x' OR 1 = 1; --")]], OrderBy: null, Top: null));
 
         Assert.Empty(result.Rows);
+    }
+
+    [DatabaseFact]
+    public async Task GetRowsAsync_SlowQuery_ThrowsTimeoutException()
+    {
+        var repository = new SqlQueryRepository(
+            new SqlConnectionFactory(TestDatabase.ConnectionString()!),
+            Options.Create(new SqlMcpOptions { CommandTimeoutSeconds = 1 }));
+
+        // Core never writes a query like this one: it is only a safe way to be slow.
+        var query = new SqlQuery("WAITFOR DELAY '00:00:05'; SELECT 1 AS [Value];", []);
+
+        await Assert.ThrowsAsync<TimeoutException>(() => repository.GetRowsAsync(query, CancellationToken.None));
     }
 
     // The next three tests read a row, then look for it with its own values: every type must survive the way out as JSON and the way back as a parameter.

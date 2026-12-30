@@ -42,6 +42,7 @@ public sealed class QueryTableEndpointTests : IClassFixture<QueryTableEndpointTe
         // The factory is shared by all the tests in the class: start each test empty.
         _logs.Clear();
         _factory.Queries.Clear();
+        _factory.QueryFailure = null;
     }
 
     [Fact]
@@ -198,6 +199,21 @@ public sealed class QueryTableEndpointTests : IClassFixture<QueryTableEndpointTe
     }
 
     [Fact]
+    public async Task Mcp_CallQueryTable_QueryTimesOut_ReturnsAdviceAndLogsWarning()
+    {
+        _factory.QueryFailure = new TimeoutException();
+
+        var response = await CallAsync("""{ "tableName": "SalesLT.Product", "columns": ["Name"] }""");
+
+        Assert.True(response.IsError);
+        Assert.Equal(QueryTools.TimedOutMessage, response.Text);
+
+        var record = SingleRecord(SecurityLogEvents.QueryTimedOut);
+        Assert.Equal(LogLevel.Warning, record.Level);
+        Assert.Contains(Product, record.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Mcp_ToolsList_QueryTableDescriptionsMatchTheLimits()
     {
         // The descriptions are constants and cannot use the limits of Core: this test fails if one of them changes alone.
@@ -263,6 +279,9 @@ public sealed class QueryTableEndpointTests : IClassFixture<QueryTableEndpointTe
         /// <summary>The queries that reached the repository, with their parameters.</summary>
         public List<SqlQuery> Queries { get; } = [];
 
+        /// <summary>When set, the repository throws it instead of returning rows.</summary>
+        public Exception? QueryFailure { get; set; }
+
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
             builder.UseEnvironment("Testing");
@@ -297,7 +316,15 @@ public sealed class QueryTableEndpointTests : IClassFixture<QueryTableEndpointTe
                 var queryRepository = new Mock<IQueryRepository>();
                 queryRepository
                     .Setup(repository => repository.GetRowsAsync(It.IsAny<SqlQuery>(), It.IsAny<CancellationToken>()))
-                    .Callback((SqlQuery query, CancellationToken _) => Queries.Add(query))
+                    .Callback((SqlQuery query, CancellationToken _) =>
+                    {
+                        Queries.Add(query);
+
+                        if (QueryFailure is not null)
+                        {
+                            throw QueryFailure;
+                        }
+                    })
                     .ReturnsAsync(
                     [
                         ["Bike", 1431.50m, new DateTime(2002, 6, 1), null],

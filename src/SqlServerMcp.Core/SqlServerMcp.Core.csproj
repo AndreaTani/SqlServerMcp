@@ -5,6 +5,8 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="SqlServerMcp.Core.Tests" />
+    <!-- Only to create a SqlQuery slow enough to test the time limit. -->
+    <InternalsVisibleTo Include="SqlServerMcp.Infrastructure.Tests" />
   </ItemGroup>
 
 </Project>

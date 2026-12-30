@@ -11,6 +11,8 @@ using ModelContextProtocol.Server;
 
 using SqlServerMcp.Core.Models;
 using SqlServerMcp.Core.Options;
+using SqlServerMcp.Core.Results;
+using SqlServerMcp.Core.Security;
 using SqlServerMcp.Core.Services;
 using SqlServerMcp.Server.Security;
 
@@ -24,6 +26,9 @@ namespace SqlServerMcp.Server.Tools;
 public sealed partial class QueryTools(
     QueryService queryService, IOptions<SqlMcpOptions> options, ILogger<QueryTools> logger, IHttpContextAccessor httpContextAccessor)
 {
+    /// <summary>Message for a query stopped by the time limit: what the agent can change to make it faster.</summary>
+    public const string TimedOutMessage = "The query took too long and was stopped. Add a filter on the primary key or on another selective column, and avoid Like patterns that start with %.";
+
     [McpServerTool(Name = ToolNames.QueryTable, ReadOnly = true, Idempotent = true, Destructive = false, OpenWorld = false)]
     [Description(
         "Reads rows from one allowed table. You do not write SQL: you say which columns, filters and order you want, and the server writes the query. " +
@@ -46,7 +51,21 @@ public sealed partial class QueryTools(
         var maxRows = options.Value.MaxRows;
         var httpContext = httpContextAccessor.HttpContext;
 
-        var result = await queryService.QueryTableAsync(new QueryTableRequest(tableName, columns, filters, orderBy, top), cancellationToken);
+        Result<QueryTableResult, QueryTableError> result;
+
+        try
+        {
+            result = await queryService.QueryTableAsync(new QueryTableRequest(tableName, columns, filters, orderBy, top), cancellationToken);
+        }
+        catch (TimeoutException)
+        {
+            // Only a valid request reaches the database, so the name can be parsed. The exception is handled here:
+            // left to the SDK it would become an Error in the log and a generic text for the agent.
+            _ = TableName.TryParse(tableName, out var table);
+            LogQueryTimedOut(table, options.Value.CommandTimeoutSeconds, httpContext?.Connection.RemoteIpAddress, httpContext?.Request.Headers.UserAgent ?? StringValues.Empty);
+
+            return TextResult(TimedOutMessage, isError: true);
+        }
 
         if (result.IsFailure)
         {
@@ -89,4 +108,10 @@ public sealed partial class QueryTools(
         Level = LogLevel.Information,
         Message = "Columns of table {Schema}.{Table} omitted from the result because of their type: {Columns}, requested from {RemoteIpAddress} ({UserAgent})")]
     private partial void LogColumnsOmitted(string schema, string table, IEnumerable<string> columns, IPAddress? remoteIpAddress, StringValues userAgent);
+
+    [LoggerMessage(
+        EventId = SecurityLogEvents.QueryTimedOut,
+        Level = LogLevel.Warning,
+        Message = "Query on table {Table} stopped after {Seconds} seconds, requested from {RemoteIpAddress} ({UserAgent})")]
+    private partial void LogQueryTimedOut(TableName table, int seconds, IPAddress? remoteIpAddress, StringValues userAgent);
 }
