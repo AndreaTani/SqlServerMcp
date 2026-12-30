@@ -42,7 +42,7 @@ builder.Services
     .AddMcpServer()
     .WithHttpTransport()
     .WithToolsFromAssembly()
-    // Tool calls a real MCP client never sends (unknown tool, missing required argument) are rejected before the SDK handles them.
+    // Wrong tool calls (unknown tool, missing argument, argument of the wrong type) are rejected before the SDK handles them.
     .WithRequestValidation();
 
 builder.Services.AddHealthChecks();

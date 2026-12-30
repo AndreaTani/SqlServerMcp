@@ -12,13 +12,13 @@ using SqlServerMcp.Server.Security;
 namespace SqlServerMcp.Server.Filters;
 
 /// <summary>
-/// Rejects MCP requests that a real MCP client never sends, before they reach the SDK's error handling:
-/// a tools/call for a tool that does not exist, and a tools/call without an argument the tool's input schema marks as required.
+/// Rejects the MCP requests the SDK would answer with an exception, before they reach its error handling: a tools/call for a tool
+/// that does not exist, without an argument the tool's input schema marks as required, or with an argument of the wrong type.
 /// Registered in Program.cs with <see cref="WithRequestValidation"/>.
 /// </summary>
 /// <remarks>
 /// Without these filters the SDK answers the same requests itself, but logs an Error (ToolCallError) that anyone with the API key could trigger at will,
-/// and repeats the tool name sent by the client. Here the agent gets a fixed message and the operator a Warning
+/// and repeats the tool name sent by the client. Here the agent gets a clear message and the operator a security event
 /// with the IDs in <see cref="SecurityLogEvents"/> (3000–3999), documented in SECURITY.md.
 /// The messages may name our tools and their arguments, which are public in tools/list, but never repeat a value sent by the client.
 /// </remarks>
@@ -38,9 +38,17 @@ internal static partial class McpRequestFilters
         return $"Missing required argument(s) for {toolName}: {string.Join(", ", argumentNames)}. See the tool's input schema in tools/list.";
     }
 
+    /// <summary>Returns the message for a tools/call request with an argument of the wrong type.</summary>
+    /// <param name="toolName">The name of the tool, as registered on the server.</param>
+    /// <param name="position">Where the value is, as returned by <see cref="ArgumentSchemaChecker"/>.</param>
+    public static string WrongArgumentTypeMessage(string toolName, string position)
+    {
+        return $"Wrong argument for {toolName}: {position} is missing, has the wrong type or is not one of the allowed values. See the tool's input schema in tools/list.";
+    }
+
     /// <summary>
-    /// Registers the filters that reject tool calls a real MCP client never sends: an unknown tool (message filter)
-    /// and a missing required argument (call tool filter).
+    /// Registers the filters that reject the wrong tool calls: an unknown tool (message filter), then a missing required argument
+    /// and an argument of the wrong type (call tool filters, in this order).
     /// </summary>
     /// <param name="builder">The builder returned by AddMcpServer.</param>
     /// <returns>The same builder, so that the calls can be chained.</returns>
@@ -48,7 +56,7 @@ internal static partial class McpRequestFilters
     {
         return builder
             .WithMessageFilters(filters => filters.AddIncomingFilter(RejectUnknownTool))
-            .WithRequestFilters(filters => filters.AddCallToolFilter(RejectMissingArguments));
+            .WithRequestFilters(filters => filters.AddCallToolFilter(RejectMissingArguments).AddCallToolFilter(RejectWrongArgumentTypes));
     }
 
     /// <summary>
@@ -87,16 +95,9 @@ internal static partial class McpRequestFilters
                 return;
             }
 
-            // Never null over HTTP: if it were, it would be a bug in the SDK, not a wrong request.
-            var services = context.Services ?? throw new InvalidOperationException("The MCP SDK did not provide the services for this message.");
-            var logger = services.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(McpRequestFilters));
-            var httpContext = services.GetRequiredService<IHttpContextAccessor>().HttpContext;
+            var (logger, remoteIpAddress, userAgent) = GetLoggerAndCaller(context.Services);
 
-            LogUnknownTool(
-                logger,
-                toolName?.Length ?? 0,
-                httpContext?.Connection.RemoteIpAddress,
-                httpContext?.Request.Headers.UserAgent ?? StringValues.Empty);
+            LogUnknownTool(logger, toolName?.Length ?? 0, remoteIpAddress, userAgent);
 
             // Answer here and do not call next: the SDK never sees the request, so it logs neither an Error nor the name.
             var error = new JsonRpcError
@@ -153,25 +154,74 @@ internal static partial class McpRequestFilters
                 return await next(context, cancellationToken);
             }
 
-            // Never null over HTTP: if it were, it would be a bug in the SDK, not a wrong request.
-            var services = context.Services ?? throw new InvalidOperationException("The MCP SDK did not provide the services for this request.");
-            var logger = services.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(McpRequestFilters));
-            var httpContext = services.GetRequiredService<IHttpContextAccessor>().HttpContext;
+            var (logger, remoteIpAddress, userAgent) = GetLoggerAndCaller(context.Services);
 
             // The tool and argument names come from the input schema, not from the request: they are safe to log.
-            LogMissingRequiredArgument(
-                logger,
-                tool.ProtocolTool.Name,
-                missingArguments,
-                httpContext?.Connection.RemoteIpAddress,
-                httpContext?.Request.Headers.UserAgent ?? StringValues.Empty);
+            LogMissingRequiredArgument(logger, tool.ProtocolTool.Name, missingArguments, remoteIpAddress, userAgent);
 
-            // An error result instead of running the tool: the SDK sends it to the client as the tool's result.
-            return new CallToolResult
+            return ErrorResult(MissingArgumentsMessage(tool.ProtocolTool.Name, missingArguments));
+        };
+    }
+
+    /// <summary>
+    /// Call tool filter: answers a tools/call with an argument that does not match the tool's input schema (a text instead of a number,
+    /// an unknown operator, a list without its groups) with an error result that says where it is,
+    /// logs <see cref="SecurityLogEvents.WrongArgumentType"/> and does not run the tool.
+    /// </summary>
+    /// <remarks>
+    /// Generic like <see cref="RejectMissingArguments"/>: it covers every tool, also the ones added later.
+    /// It stops at the first mismatch: without the right types the rest of the request cannot be trusted.
+    /// </remarks>
+    private static McpRequestHandler<CallToolRequestParams, CallToolResult> RejectWrongArgumentTypes(McpRequestHandler<CallToolRequestParams, CallToolResult> next)
+    {
+        return async (context, cancellationToken) =>
+        {
+            if (context.MatchedPrimitive is not McpServerTool tool || context.Params?.Arguments is not { } arguments)
             {
-                IsError = true,
-                Content = [new TextContentBlock { Text = MissingArgumentsMessage(tool.ProtocolTool.Name, missingArguments) }],
-            };
+                return await next(context, cancellationToken);
+            }
+
+            var position = ArgumentSchemaChecker.FindMismatch(tool.ProtocolTool.InputSchema, arguments);
+
+            // Everything matches: let the tool run.
+            if (position is null)
+            {
+                return await next(context, cancellationToken);
+            }
+
+            var (logger, remoteIpAddress, userAgent) = GetLoggerAndCaller(context.Services);
+
+            LogWrongArgumentType(logger, tool.ProtocolTool.Name, position, remoteIpAddress, userAgent);
+
+            return ErrorResult(WrongArgumentTypeMessage(tool.ProtocolTool.Name, position));
+        };
+    }
+
+    /// <summary>
+    /// What every security event of this class needs: the logger, and the IP address and User-Agent of the caller.
+    /// </summary>
+    private static (ILogger Logger, IPAddress? RemoteIpAddress, StringValues UserAgent) GetLoggerAndCaller(IServiceProvider? services)
+    {
+        // Never null over HTTP: if it were, it would be a bug in the SDK, not a wrong request.
+        if (services is null)
+        {
+            throw new InvalidOperationException("The MCP SDK did not provide the services for this request.");
+        }
+
+        // CreateLogger with the type: a static class cannot be used in ILogger<T>.
+        var logger = services.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(McpRequestFilters));
+        var httpContext = services.GetRequiredService<IHttpContextAccessor>().HttpContext;
+
+        return (logger, httpContext?.Connection.RemoteIpAddress, httpContext?.Request.Headers.UserAgent ?? StringValues.Empty);
+    }
+
+    /// <summary>An error result instead of running the tool: the SDK sends it to the client as the tool's result.</summary>
+    private static CallToolResult ErrorResult(string message)
+    {
+        return new CallToolResult
+        {
+            IsError = true,
+            Content = [new TextContentBlock { Text = message }],
         };
     }
 
@@ -186,4 +236,10 @@ internal static partial class McpRequestFilters
         Level = LogLevel.Warning,
         Message = "Tool {ToolName} was called without its required argument(s) {Arguments}, requested from {RemoteIpAddress} ({UserAgent})")]
     private static partial void LogMissingRequiredArgument(ILogger logger, string toolName, IEnumerable<string> arguments, IPAddress? remoteIpAddress, StringValues userAgent);
+
+    [LoggerMessage(
+        EventId = SecurityLogEvents.WrongArgumentType,
+        Level = LogLevel.Information,
+        Message = "Tool {ToolName} was called with a wrong value in {Position}, requested from {RemoteIpAddress} ({UserAgent})")]
+    private static partial void LogWrongArgumentType(ILogger logger, string toolName, string position, IPAddress? remoteIpAddress, StringValues userAgent);
 }

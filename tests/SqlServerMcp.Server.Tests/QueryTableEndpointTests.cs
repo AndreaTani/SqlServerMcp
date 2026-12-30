@@ -13,6 +13,7 @@ using Moq;
 using SqlServerMcp.Core.Abstractions;
 using SqlServerMcp.Core.Security;
 using SqlServerMcp.Core.Services;
+using SqlServerMcp.Server.Filters;
 using SqlServerMcp.Server.Security;
 using SqlServerMcp.Server.Tests.Support;
 using SqlServerMcp.Server.Tools;
@@ -158,6 +159,44 @@ public sealed class QueryTableEndpointTests : IClassFixture<QueryTableEndpointTe
         Assert.Contains(query.Parameters, parameter => malicious.Equals(parameter.Value));
     }
 
+    [Theory]
+    [InlineData("""{ "tableName": "SalesLT.Product", "columns": ["Name"], "top": "abc" }""", "top")]
+    [InlineData("""{ "tableName": "SalesLT.Product", "columns": "Name" }""", "columns")]
+    [InlineData("""{ "tableName": "SalesLT.Product", "columns": ["Name", 42] }""", "columns[1]")]
+    [InlineData("""{ "tableName": "SalesLT.Product", "columns": ["Name"], "filters": [{ "column": "Name", "operator": "IsNull" }] }""", "filters[0]")]
+    [InlineData("""{ "tableName": "SalesLT.Product", "columns": ["Name"], "filters": [[{ "column": "Name", "operator": "DROP TABLE" }]] }""", "filters[0][0].operator")]
+    [InlineData("""{ "tableName": "SalesLT.Product", "columns": ["Name"], "orderBy": [{ "column": "Name", "direction": null }] }""", "orderBy[0].direction")]
+    public async Task Mcp_CallQueryTable_WrongType_ReturnsAndLogsItsPosition(string arguments, string position)
+    {
+        // CallAsync also checks that nothing was logged at Error: the SDK alone would throw and log one.
+        var response = await CallAsync(arguments);
+
+        Assert.True(response.IsError);
+        Assert.Equal(McpRequestFilters.WrongArgumentTypeMessage(ToolNames.QueryTable, position), response.Text);
+        Assert.Empty(_factory.Queries);
+
+        var record = SingleRecord(SecurityLogEvents.WrongArgumentType);
+        Assert.Equal(LogLevel.Information, record.Level);
+        Assert.Contains($"in {position},", record.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("DROP", record.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Mcp_ToolsList_SchemasUseOnlyWhatTheCheckerKnows()
+    {
+        // An alarm: if an update of the SDK writes the schemas in a new way, ArgumentSchemaChecker would silently ignore it.
+        using var client = _factory.CreateMcpClient(TestApiKey);
+        var response = await client.PostAsync(new Uri("/mcp", UriKind.Relative), JsonRpcRequest.ToolsList());
+        var body = await response.Content.ReadAsStringAsync();
+        var dataLine = body.Split('\n').Single(line => line.StartsWith("data:", StringComparison.Ordinal));
+
+        using var json = JsonDocument.Parse(dataLine["data:".Length..]);
+        var tools = json.RootElement.GetProperty("result").GetProperty("tools").EnumerateArray().ToList();
+
+        Assert.Equal(3, tools.Count);
+        Assert.All(tools, tool => AssertKnownSchema(tool.GetProperty("inputSchema")));
+    }
+
     [Fact]
     public async Task Mcp_ToolsList_QueryTableDescriptionsMatchTheLimits()
     {
@@ -186,6 +225,31 @@ public sealed class QueryTableEndpointTests : IClassFixture<QueryTableEndpointTe
         Assert.Empty(errors);
 
         return ToolCallResponse.Parse(await response.Content.ReadAsStringAsync());
+    }
+
+    /// <summary>Checks the keywords and the types of a schema, then of the schemas inside it.</summary>
+    private static void AssertKnownSchema(JsonElement schema)
+    {
+        foreach (var keyword in schema.EnumerateObject())
+        {
+            Assert.Contains(keyword.Name, ArgumentSchemaChecker.KnownKeywords);
+        }
+
+        if (schema.TryGetProperty("type", out var type))
+        {
+            var types = type.ValueKind == JsonValueKind.Array ? type.EnumerateArray().ToList() : [type];
+            Assert.All(types, item => Assert.Contains(item.GetString()!, ArgumentSchemaChecker.KnownTypes));
+        }
+
+        if (schema.TryGetProperty("items", out var items))
+        {
+            AssertKnownSchema(items);
+        }
+
+        if (schema.TryGetProperty("properties", out var properties))
+        {
+            Assert.All(properties.EnumerateObject(), property => AssertKnownSchema(property.Value));
+        }
     }
 
     private FakeLogRecord SingleRecord(int eventId)
