@@ -30,12 +30,13 @@ GO
 -- Permissions (both cases)
 ------------------------------------------------------------------------------
 -- Table by table, instead of db_datareader: new tables are not exposed by accident.
-GRANT SELECT ON OBJECT::SalesLT.Product            TO mcp_reader;
-GRANT SELECT ON OBJECT::SalesLT.ProductCategory    TO mcp_reader;
-GRANT SELECT ON OBJECT::SalesLT.ProductModel       TO mcp_reader;
-GRANT SELECT ON OBJECT::SalesLT.ProductDescription TO mcp_reader;
-GRANT SELECT ON OBJECT::SalesLT.SalesOrderHeader   TO mcp_reader;
-GRANT SELECT ON OBJECT::SalesLT.SalesOrderDetail   TO mcp_reader;
+GRANT SELECT ON OBJECT::SalesLT.Product                        TO mcp_reader;
+GRANT SELECT ON OBJECT::SalesLT.ProductCategory                TO mcp_reader;
+GRANT SELECT ON OBJECT::SalesLT.ProductModel                   TO mcp_reader;
+GRANT SELECT ON OBJECT::SalesLT.ProductDescription             TO mcp_reader;
+GRANT SELECT ON OBJECT::SalesLT.ProductModelProductDescription TO mcp_reader;
+GRANT SELECT ON OBJECT::SalesLT.SalesOrderHeader               TO mcp_reader;
+GRANT SELECT ON OBJECT::SalesLT.SalesOrderDetail               TO mcp_reader;
 
 -- Belt and braces: explicit denies win over any role membership granted later.
 DENY SELECT  ON OBJECT::SalesLT.Customer TO mcp_reader;
